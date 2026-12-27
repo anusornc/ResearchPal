@@ -1,0 +1,71 @@
+[
+  {
+    "id": "example-1",
+    "page": 1,
+    "text": "Distributing study sessions over time leads to better long-term retention than concentrating the same amount of study into a single session.",
+    "rects": [
+      {
+        "x": 0.39305228758169936,
+        "y": 0.247739898989899,
+        "w": 0.43851633986928107,
+        "h": 0.017727272727272727
+      },
+      {
+        "x": 0.0915032679738562,
+        "y": 0.2704671717171717,
+        "w": 0.7321846405228758,
+        "h": 0.017727272727272727
+      }
+    ],
+    "color": "yellow",
+    "answer": "You remember more in the long run when you spread your studying across several days. The total amount of study time stays the same. What changes is when you use it.",
+    "source": "Example",
+    "followUps": []
+  },
+  {
+    "id": "example-2",
+    "page": 2,
+    "text": "A gap must be long enough to make retrieval effortful, yet short enough for the learner to recover the earlier material.",
+    "rects": [
+      {
+        "x": 0.5301470588235294,
+        "y": 0.28561868686868686,
+        "w": 0.3070718954248366,
+        "h": 0.017727272727272727
+      },
+      {
+        "x": 0.0915032679738562,
+        "y": 0.3083459595959596,
+        "w": 0.6843692810457517,
+        "h": 0.017727272727272727
+      }
+    ],
+    "color": "mint",
+    "answer": "A useful review takes a little work. Reviewing immediately can feel easy because the answer is still fresh. Waiting too long may leave you with no memory to retrieve.",
+    "source": "Example",
+    "followUps": []
+  },
+  {
+    "id": "example-3",
+    "page": 3,
+    "text": "As the delay before the final test increased, the gap associated with the best recall also grew.",
+    "rects": [
+      {
+        "x": 0.17545098039215687,
+        "y": 0.22880050505050506,
+        "w": 0.7321421568627451,
+        "h": 0.017727272727272727
+      },
+      {
+        "x": 0.0915032679738562,
+        "y": 0.2515277777777778,
+        "w": 0.04586111111111111,
+        "h": 0.017727272727272727
+      }
+    ],
+    "color": "blue",
+    "answer": "If you need to remember something for longer, a longer gap between reviews may help. That does not mean an unlimited delay is better. The best interval depends on the goal.",
+    "source": "Example",
+    "followUps": []
+  }
+]

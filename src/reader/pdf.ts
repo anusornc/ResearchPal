@@ -1,0 +1,55 @@
+import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist'
+import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+
+export interface Paper {
+  name: string
+  hash: string
+  sample: boolean
+  blob: Blob
+  pdf: PDFDocumentProxy
+  task: PDFDocumentLoadingTask
+  size: { width: number, height: number }
+}
+
+export async function openPaper(file: File | undefined, signal: AbortSignal): Promise<Paper> {
+  if (file && file.size > 120 * 1024 * 1024) throw new Error('Choose a PDF smaller than 120 MB.')
+  const blob: Blob = file ?? await (await fetch('/spacing-effect.pdf', { signal })).blob()
+  const data = await blob.arrayBuffer()
+  const signature = new TextDecoder().decode(data.slice(0, 1024))
+  if (!signature.includes('%PDF-')) throw new Error('This file is not a readable PDF. Choose another file.')
+  const digest = await crypto.subtle.digest('SHA-256', data)
+  const hash = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('')
+  const { GlobalWorkerOptions, getDocument } = await import('pdfjs-dist')
+  signal.throwIfAborted()
+  GlobalWorkerOptions.workerSrc = pdfWorker
+  const base = location.origin + '/pdf-assets/'
+  const task = getDocument({
+    data, cMapUrl: base + 'cmaps/', standardFontDataUrl: base + 'standard_fonts/',
+    wasmUrl: base + 'wasm/', iccUrl: base + 'iccs/', useWorkerFetch: true,
+  })
+  const destroy = () => { void task.destroy().catch(() => {}) }
+  signal.addEventListener('abort', destroy, { once: true })
+  try {
+    const pdf = await task.promise
+    const page = await pdf.getPage(1)
+    const { width, height } = page.getViewport({ scale: 1 })
+    return { name: file?.name ?? 'The Spacing Effect in Human Memory.pdf', sample: !file, hash, blob, pdf, task, size: { width, height } }
+  } catch (error) {
+    if (!signal.aborted) destroy()
+    if (error instanceof Error && error.name === 'PasswordException') {
+      throw new Error('This PDF is password protected. Open an unlocked copy to highlight text.')
+    }
+    throw new Error('This PDF could not be opened. It may be damaged or incomplete.')
+  } finally {
+    signal.removeEventListener('abort', destroy)
+  }
+}
+
+export function download(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.download = name
+  link.href = url
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 10000)
+}
