@@ -7,7 +7,7 @@
   .palette { gap: 3px; }
   .tool-palette { margin-left: 6px; }
 }
-@media (min-width: 861px) and (max-width: 997px), (max-width: 680px) {
+@media (min-width: 861px) and (max-width: 1023px), (max-width: 725px) {
   .reader-tools { padding: 0 10px; }
   .reader-tools > .divider { margin: 0 7px; }
   .reader-tools .nav-tools { gap: 0; }
@@ -74,4 +74,13 @@
   .tabs button { font-size: 13px; gap: 5px; }
   .brand { font-size: 16px; }
   .brand img { width: 26px; }
+  .header-actions .open-file { font-size: 0; gap: 0; }
+}
+@media (max-width: 415px) {
+  .reader-tools > .divider { display: none; }
+  .reader-tools .tools-group { gap: 0; }
+  .reader-tools { padding: 0 5px; }
+}
+@media (max-width: 360px) {
+  .zoom-value { display: none; }
 }

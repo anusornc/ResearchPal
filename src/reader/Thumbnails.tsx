@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { RenderTask } from 'pdfjs-dist'
 import type { Paper } from './pdf.ts'
 import { IconButton } from '../components/Controls.tsx'
-import { X } from 'lucide-react'
+import { Bookmark, X } from 'lucide-react'
 
-function Thumbnail({ paper, page, active, jump }: { paper: Paper, page: number, active: boolean, jump: () => void }) {
+function Thumbnail({ paper, page, active, bookmarked, jump }: { paper: Paper, page: number, active: boolean, bookmarked: boolean, jump: () => void }) {
   const box = useRef<HTMLButtonElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [near, setNear] = useState(false)
@@ -33,14 +33,15 @@ function Thumbnail({ paper, page, active, jump }: { paper: Paper, page: number, 
   }, [near, page, paper])
   return <button ref={box} onClick={jump} className="thumbnail" aria-current={active ? 'page' : undefined} aria-label={'Go to page ' + page}>
     <canvas aria-hidden ref={canvas} style={{ aspectRatio: paper.size.width / paper.size.height }} />{page}
+    {bookmarked && <Bookmark className="thumb-bookmark" size={17} fill="currentColor" aria-label="Bookmarked"/>}
   </button>
 }
 
-export function Thumbnails({ paper, current, jump, close }: { paper: Paper, current: number, jump: (n: number) => void, close: () => void }) {
+export function Thumbnails({ paper, current, bookmarks, jump, close }: { paper: Paper, current: number, bookmarks: Set<number>, jump: (n: number) => void, close: () => void }) {
   return <nav className="thumbnails" aria-label="Page thumbnails">
     <div className="thumb-title">Pages <IconButton label="Close pages" onClick={close}><X size={16}/></IconButton></div>
     <div className="thumb-list">{Array.from({length: paper.pdf.numPages}, (_, i) =>
-      <Thumbnail key={i} page={i+1} active={i+1 === current} paper={paper} jump={() => jump(i+1)}/>
+      <Thumbnail key={i} page={i+1} active={i+1 === current} bookmarked={bookmarks.has(i+1)} paper={paper} jump={() => jump(i+1)}/>
     )}</div>
   </nav>
 }

@@ -16,12 +16,14 @@ interface PageProps {
   notes: Note[]
   active?: string
   match: Match | null
+  guided: boolean
 }
 
-export function PdfPage({ paper, number, width, nearby, notes, active, match }: PageProps) {
+export function PdfPage({ paper, number, width, nearby, notes, active, match, guided }: PageProps) {
   const surface = useRef<HTMLDivElement>(null)
   const textSpans = useRef<HTMLElement[]>([])
   const [matches, setMatches] = useState<Rect[]>([])
+  const scrolled = useRef<{ match: Match, width: number } | null>(null)
   const [ratio, setRatio] = useState(paper.size.height / paper.size.width)
   const [status, setStatus] = useState<'loading' | 'ready' | 'scan' | 'error'>('loading')
   useEffect(() => {
@@ -54,6 +56,7 @@ export function PdfPage({ paper, number, width, nearby, notes, active, match }: 
       await Promise.all([render.promise, text.render()])
       if (disposed) return
       textSpans.current = text.textDivs
+      textSpans.current.forEach((span, index) => { span.dataset.run = String(index) })
       setStatus(text.textContentItemsStr.some(value => value.trim()) ? 'ready' : 'scan')
     }
     void paint().catch(() => { if (!disposed) setStatus('error') })
@@ -69,22 +72,47 @@ export function PdfPage({ paper, number, width, nearby, notes, active, match }: 
 
   useEffect(() => {
     setMatches([])
-    if (!match || status !== 'ready' || !nearby) return
+    if (!match) { scrolled.current = null; return }
+    if (status !== 'ready' || !nearby) return
     const start = textSpans.current[match.first]?.firstChild
     const end = textSpans.current[match.last]?.firstChild
     if (!start || !end) return
-    const range = document.createRange()
-    range.setStart(start, Math.min(match.start, start.textContent?.length ?? 0))
-    range.setEnd(end, Math.min(match.end, end.textContent?.length ?? 0))
-    setMatches(normalizeRects([...range.getClientRects()], surface.current!.getBoundingClientRect()))
-    const frame = requestAnimationFrame(() => start.parentElement?.scrollIntoView({ block: 'center', inline: 'nearest' }))
+    const boxes: DOMRect[] = []
+    for (const span of textSpans.current.slice(match.first, match.last + 1)) {
+      const node = span.firstChild
+      if (!node) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      if (node === start) range.setStart(node, Math.min(match.start, node.textContent?.length ?? 0))
+      if (node === end) range.setEnd(node, Math.min(match.end, node.textContent?.length ?? 0))
+      boxes.push(...range.getClientRects())
+    }
+    setMatches(normalizeRects(boxes, surface.current!.getBoundingClientRect()))
+    if (scrolled.current?.match === match && scrolled.current.width === width) return
+    const frame = requestAnimationFrame(() => {
+      scrolled.current = { match, width }
+      const area = surface.current?.closest<HTMLElement>('.reader-scroll')
+      const box = start.parentElement?.getBoundingClientRect()
+      if (!guided || !area || !box) {
+        start.parentElement?.scrollIntoView({ block: 'center', inline: 'nearest' })
+        return
+      }
+      // Reading down a paragraph should leave the page still until the next
+      // line is close to the edge. Recheck the position after zoom or reflow.
+      const view = area.getBoundingClientRect()
+      const left = box.left < view.left || box.left >= view.right ||
+        (box.right > view.right && box.width < view.width) ? box.left - view.left - 18 : 0
+      const top = box.top < view.top + 15 || box.bottom > view.bottom - 24 ?
+        box.top - view.top - (view.height - box.height) / 2 : 0
+      if (left || top) area.scrollBy({ left, top })
+    })
     return () => cancelAnimationFrame(frame)
-  }, [match, status, nearby, width])
+  }, [match, status, nearby, width, guided])
 
   return (
     <article className="sheet" data-page={number} aria-label={'Page ' + number} style={{ width, height: width * ratio }}>
       <div className="surface" ref={surface} />
-      {matches.map((rect, i) => <span className="search-hit" key={i} style={rectStyle(rect)} />)}
+      {match && matches.map((rect, i) => <span className={guided ? 'line-focus' : 'search-hit'} key={i} style={rectStyle(rect)} />)}
       {nearby && notes.map(note => note.rects.map((rect, i) => (
         <span key={note.id + '-' + i} data-highlight={note.id} data-color={note.color}
           className={'mark' + (note.id === active ? ' current' : '')} style={rectStyle(rect)} />

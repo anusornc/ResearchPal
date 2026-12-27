@@ -5,6 +5,7 @@ export const providers = {
   anthropic: { name: 'Anthropic', model: 'claude-haiku-5-5', keys: 'https://console.anthropic.com/settings/keys' },
   gemini: { name: 'Google Gemini', model: 'gemini-3.1-flash-lite', keys: 'https://aistudio.google.com/apikey' },
   openrouter: { name: 'OpenRouter', model: 'openai/gpt-5-mini', keys: 'https://openrouter.ai/settings/keys' },
+  thaillm: { name: 'ThaiLLM', model: 'pathumma-thaillm-qwen3-8b-think-3.0.0', keys: 'https://playground.thaillm.or.th/' },
 } as const
 
 export type Provider = keyof typeof providers

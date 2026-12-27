@@ -21,9 +21,20 @@ for (const [width, height] of [[1440, 960], [1280, 800], [1024, 740], [890, 768]
       await page.screenshot({ path: testInfo.outputPath('assistant.png') })
     }
     await expect(page.locator('blockquote')).toBeVisible()
+    for (const selector of ['.topbar', '.panel-head', '.tabs']) {
+      expect(await page.locator(selector).evaluate(el => el.clientWidth >= el.scrollWidth - 1), selector).toBe(true)
+    }
     await page.getByRole('button', { name: 'AI settings', exact: true }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath('settings.png') })
+    if (width === 1440) {
+      const dialog = page.getByRole('dialog')
+      await dialog.getByLabel('AI provider').selectOption('thaillm')
+      await dialog.getByLabel('Explanation language').selectOption('Thai')
+      await expect(dialog.getByLabel('Model ID')).toHaveValue('pathumma-thaillm-qwen3-8b-think-3.0.0')
+      await expect(dialog.locator('#key')).toHaveValue('')
+      await page.screenshot({ path: testInfo.outputPath('thaillm.png') })
+    }
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).not.toBeVisible()
     expect(errors).toEqual([])

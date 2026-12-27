@@ -1,6 +1,6 @@
 # ResearchPal
 
-Read a PDF, drag across a line, and see an explanation beside the paper. ResearchPal is a local, single-user application written in TypeScript with React, PDF.js and a Node.js server. It works with your own provider key.
+Read a PDF at your own pace or follow a guided review. Highlight a passage to see an explanation beside the paper, save your own thoughts and bookmark key pages. ResearchPal is a local, single-user TypeScript application built with React, PDF.js and a Node.js server. Reading guides and notebooks work without an API key. AI explanations use your own provider key.
 
 ![ResearchPal showing a yellow highlight in an example paper and its explanation](docs/reader.png)
 
@@ -23,15 +23,64 @@ The Node server handles the explanation route and serves PDF.js resources. Openi
 2. Open **AI settings**. Choose a provider, paste its API key, confirm the model ID and select an explanation language. English, Thai and the language of the passage are available. Save settings.
 3. Click **Open PDF** or drop a local file onto the reader. The highlighter starts active. Choose a color and drag across the passage you want to understand.
 4. With **Auto-explain** on, each new highlight triggers a request. Use the arrow tool to select text for copying without creating a highlight. Turn off **Auto-explain** to send a passage only when you click **Explain highlight**.
-5. Click a mark or select it under **Highlights** to revisit it. Use the three-dot menu to recolor, copy or remove it. **Export highlights** saves a Markdown file with page numbers, passages, explanations and follow-ups.
+5. Choose **Add note** under a passage to write your own interpretation. It saves as you type and stays separate from the AI reply. Click a mark or search **Highlights** for text in a passage, note, explanation or follow-up. The three-dot menu lets you recolor, copy or remove the highlight.
 
 Already highlighted something without a key? Select that highlight, choose **Set up AI** and then **Save & explain**. Previously saved passages stay local until you explicitly request an explanation for them.
 
 On narrow screens, use the top-right panel icon to open the assistant. Tap the marker to see color choices and **Select only**. On desktop, use **Ctrl+F** or **Command+F** to find text in the whole paper. Press **Escape** to close search or leave focus mode.
 
+## Choose a reading guide
+
+Open **Reading guide** (the compass icon). Choose a goal and how much time you have. ResearchPal suggests a starting point and explains why. Pick any guide and press **Start guide**, or choose **Read freely**. The time estimates are for planning. There is no timer or required answer.
+
+![Six reading guides with Methods audit suggested for evaluating evidence in 30 minutes or more](docs/reading-guides.png)
+
+| Guide | Use it when you want to… | What to do |
+| --- | --- | --- |
+| Quick screen | Decide whether to read a paper in depth | Spend a minute on the question, two on the claim and two on a result. Mark **Keep**, **Revisit** or **Set aside** and record a reason. |
+| Three-pass read | Understand the whole argument | Map the contribution, check the evidence and reconstruct the reasoning from memory. Stop after any pass. |
+| Figures first | Evaluate a visual result | Read the axes and caption, check uncertainty and compare your interpretation with the authors’ claim. |
+| Methods audit | Decide how much to trust a result | Trace one claim through study design, measurement, results and limitations. |
+| Literature review | Prepare a paper for comparison or citation | Record the research gap, context, page-linked evidence and a connection to another source. |
+| Line by line | Slow down for difficult text | Click a line, then move the temporary marker forward with **J** or back with **K**. The arrows work on touchscreens. |
+
+**Try a five-minute read.** On the sample, choose **Quick screen**. Jump to **Abstract · p. 1**, write the question in your own words and attach a highlighted passage. Press **Next step** and jump to **Conclusion · p. 4**. Compare that claim with the illustration on page 1. Decide whether the paper belongs in your review. Use **Finish guide** to review your answers and **Export reading notes** to save them as Markdown.
+
+![A reading prompt, a private reflection and linked evidence next to the PDF](docs/guide-step.png)
+
+- Section shortcuts use common English and Thai headings detected in your browser. Use **Search the paper** or navigate manually if a heading is missing. Check the target page, especially for unusual layouts or tables of contents.
+- Choose **Attach to this step** under a selected passage or pick a saved highlight in the guide. Click attached evidence to return to the source. Unlinking it keeps the original highlight. On a phone, tap the current step above the PDF to reopen the guide.
+- Switch guides or press the pause icon to keep reading freely. Each guide remembers its own step, reflections and linked evidence for that PDF. The **Library** search also finds screening decisions and reflections.
+- In **Line by line**, moving the marker never creates a saved highlight or calls AI. **Highlight line** and dragging to highlight use the usual **Auto-explain** setting. On a phone, the current line also appears in [a larger reading strip](docs/line-phone.png). The guide saves the page and line number. Scanned pages need OCR, and reading order can vary for columns, tables and equations.
+- Recommendations, heading detection and reflection prompts run locally. Your own answers and screening decisions stay out of AI requests.
+
+The three-pass guide adapts S. Keshav’s [How to Read a Paper](https://svr-sk818-web.cl.cam.ac.uk/keshav/papers/07/paper-reading.pdf). The goal and evidence prompts also draw on [Ten simple rules for reading a scientific paper](https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1008032). The prompts and time estimates are specific to ResearchPal.
+
+## Come back to a paper
+
+- Click the bookmark icon in the reader toolbar or press **B** to save the current page. Open **Bookmarks** to jump to a page, give it a label or remove it. Bookmarked pages are marked in the thumbnail strip.
+- Open **Library** to see recent papers, last page and saved item counts. Search across paper names, passages, personal notes, answers, questions and bookmark labels. The sample paper stays separate.
+- By default the browser remembers your notes and position. Reopen the same PDF using **Choose PDF**, **Open PDF** or drag and drop. Renaming the PDF is fine. ResearchPal matches the file contents and checks the selected file when you resume a particular library entry.
+- For one-click access, choose **Library → Keep PDF in this browser** on an open paper. The last paper will reopen automatically if its copy is available. Use **Resume** to switch to another saved copy. **Remove PDF copy** keeps the notebook. **Remove from library** asks before deleting that paper's local copy and notes. Your original file stays on disk.
+- Returning to a highlight restores the previous answer and follow-ups without another provider request. You only need a key for new requests.
+
+## Export and restore
+
+Open **Highlights** or **Bookmarks** in the assistant. Use the export button for Markdown or the arrow next to it for other formats.
+
+| Format | What it contains | When to use it |
+| --- | --- | --- |
+| Markdown | Reading reflections, decisions, linked evidence, quotes with pages, personal notes, explanations with model names, follow-ups and bookmarks | Review or copy findings into a writing tool |
+| Annotated PDF | A separate PDF with highlight comments and named bookmarks in the document outline | Read in a PDF viewer that supports annotations |
+| JSON backup | The full notebook, reading guides, current steps, line position, highlight geometry, document identifier, filename and reading position | Restore your editable notes with the original PDF |
+
+To restore, open the original PDF, open the dropdown beside its filename and choose **Import backup**. Only a backup for the same PDF can be imported. A fresh notebook also gets the saved reading position. The importer fills in missing notes and replies and keeps existing edits on conflicts. Importing the same backup again does not duplicate marks. You can export Markdown or JSON directly from **Library** even when you no longer have a local PDF copy.
+
+The annotated copy has different file contents and opens as a separate paper. Its comments include the notes and explanations attached to individual highlights. Use Markdown or JSON for guide reflections. Keep the original PDF together with its JSON backup for migration. The backup excludes PDF bytes and provider credentials. Check the contents of any export before sharing.
+
 ## Choose an AI provider
 
-[View the settings screen](docs/ai-settings.png). Model availability and charges depend on your provider account. Model IDs are editable. The four endpoints are fixed on the server.
+[View the settings screen](docs/ai-settings.png). Model availability and charges depend on your provider account. Model IDs are editable. The five endpoints are fixed on the server.
 
 | Provider | Initial model ID | API key | Request format |
 | --- | --- | --- | --- |
@@ -39,6 +88,11 @@ On narrow screens, use the top-right panel icon to open the assistant. Tap the m
 | Anthropic | `claude-haiku-5-5` | [Console](https://console.anthropic.com/settings/keys) | [Messages](https://platform.claude.com/docs/en/build-with-claude/working-with-messages) |
 | Google Gemini | `gemini-3.1-flash-lite` | [AI Studio](https://aistudio.google.com/apikey) | [OpenAI-compatible chat](https://ai.google.dev/gemini-api/docs/openai) |
 | OpenRouter | `openai/gpt-5-mini` | [Dashboard](https://openrouter.ai/settings/keys) | [Chat completions](https://openrouter.ai/docs/api/reference/overview) |
+| ThaiLLM | `pathumma-thaillm-qwen3-8b-think-3.0.0` | [ThaiLLM Playground](https://playground.thaillm.or.th/) | Chat completions over HTTPS |
+
+For Thai explanations, select [**AI settings → ThaiLLM**](docs/thaillm.png), paste your key into **API key**, set **Explanation language** to **Thai**, and save. The local server uses `https://thaillm.or.th/api/v1/chat/completions` with bearer authentication, `max_tokens` of 2048 and `temperature` of 0.3. The reader displays the final answer and drops separately marked thinking text.
+
+With Thai selected, ResearchPal gives ThaiLLM instructions in Thai even when you highlight an English passage. If the final reply has no Thai text, your highlight stays available and the app offers **Try again**. A retry sends a new provider request only when you choose it.
 
 **Save settings** keeps the key in the current tab. It does not perform a paid validation call. If the first request is rejected, check your key, the model ID, account access and quota, then retry the saved highlight.
 
@@ -47,7 +101,8 @@ On narrow screens, use the top-right panel icon to open the assistant. Tap the m
 - The browser renders the PDF locally. The app does not upload PDF bytes, the filename, other pages or your whole notebook. A request includes the selected text, the optional current question, model and language preferences. Each question uses the selected passage independently.
 - The key travels through the local server in a request header and is forwarded over HTTPS to the chosen provider. It is never written by the app to the notes, browser storage, project files or server logs. **Forget key**, closing the tab or reloading clears it. Switch providers to enter a different key.
 - The provider can process submitted text according to its own policy. For confidential work, check permission to share excerpts. Use manual mode or leave the key unset if you need to read offline.
-- The browser saves excerpts, replies and display preferences in local storage, unencrypted. Reopen the same file in the same browser at the same local address to recover notes. The lookup uses a SHA-256 digest of file contents. Changes to the PDF produce a different identifier. Export notes before clearing site data, changing ports or moving computers.
+- The library uses IndexedDB for notebooks and optional PDF copies. Local storage holds preferences, reading positions, the last paper identifier and a temporary record of pending changes until a write completes. Existing highlights from the earlier local-storage format migrate when you open the same PDF. No SQLite installation is needed.
+- Data is stored unencrypted in the current browser profile for this local address, including the port. Each PDF is identified by a SHA-256 digest of its contents. Clearing site data, private browsing and browser storage limits can remove saved work. Download backups regularly and before changing browser, port or computer.
 - Highlights are overlays. The original file stays unchanged. The app supports unlocked PDFs up to 120 MB with selectable text. Image-only pages require OCR first. Select up to 6,000 characters on a single page. Unusual text order, equations and multi-column layouts can affect extraction. Check the quoted passage against the original.
 - An explanation is a reading aid. Verify it against the source. The app has no access to unselected context or cited papers.
 - Keep the server bound to loopback. This build is for one person on a trusted computer. Public hosting would require a separate authentication, transport and credential design.
@@ -58,8 +113,8 @@ On narrow screens, use the top-right panel icon to open the assistant. Tap the m
 
 | Path | Responsibility |
 | --- | --- |
-| `src/reader/` | PDF.js loading, visible-page rendering, search, selection geometry, saved highlights and explanations |
-| `src/components/` | Reader header, assistant, language selection and key entry |
+| `src/reader/` | PDF.js rendering, selections, search, guide templates, section and line recognition, library, bookmarks, backups and PDF export |
+| `src/components/` | Reader header, guide chooser and prompts, library, assistant, notebook, language selection and key entry |
 | `src/shared/contracts.ts` | Shared TypeScript request types, validation, providers and model defaults |
 | `server/api.ts` | Origin checks, bounded JSON input, authorization and safe API errors |
 | `server/providers.ts` | Explanation instructions, provider adapters, timeout and plain-text response parsing |

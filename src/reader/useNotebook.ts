@@ -1,21 +1,77 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { providers, type Settings } from '../shared/contracts.ts'
 import { sameMark, type MarkColor, type Note, type Passage } from './annotations.ts'
-import { readNotes, saveNotes } from './storage.ts'
-import type { Paper } from './pdf.ts'
+import { journalChanges, library, type LibraryEntry } from './library.ts'
+import { clearPending } from './storage.ts'
+import { importNotebook, type Notebook } from './notebook.ts'
 
 export type RequestState = { loading?: boolean, error?: string, question?: string }
 
-export function useNotebook(paper: Paper, message: (text: string) => void) {
-  const [notes, setNotes] = useState(() => readNotes(paper.hash, paper.sample))
-  const [active, setActive] = useState<string | undefined>(() => paper.sample ? notes[0]?.id : undefined)
+export type SaveStatus = 'saving' | 'saved' | 'failed'
+
+function useAutosave(initial: LibraryEntry, data: Notebook, available: boolean) {
+  const [status, setStatus] = useState<SaveStatus>(available ? 'saved' : 'failed')
+  const saved = useRef<Notebook>(initial)
+  const previous = useRef(data)
+  const queue = useRef(Promise.resolve())
+  useLayoutEffect(() => {
+    if (!available || previous.current === data) return
+    previous.current = data
+    const pending = journalChanges(initial.hash, saved.current, data)
+    let latest = true
+    setStatus('saving')
+    // Keep the last successful snapshot as the base, including after a failed write.
+    queue.current = queue.current.then(async () => {
+      try {
+        await library.save(initial.hash, saved.current, data)
+        saved.current = data
+        clearPending(initial.hash, pending)
+        if (latest) setStatus('saved')
+      } catch {
+        if (latest) setStatus('failed')
+      }
+    })
+    return () => { latest = false }
+  }, [initial.hash, data, available])
+  return status
+}
+
+export function useNotebook(initial: LibraryEntry, available: boolean, message: (text: string) => void) {
+  const [notes, setNotes] = useState(initial.notes)
+  const [bookmarks, setBookmarks] = useState(initial.bookmarks)
+  const [active, setActive] = useState(initial.active)
+  const [reading, setReading] = useState(initial.reading)
+  const data = useMemo(() => ({ notes, bookmarks, active, reading }), [notes, bookmarks, active, reading])
+  const status = useAutosave(initial, data, available)
   const [states, setStates] = useState<Record<string, RequestState>>({})
   const pending = useRef(new Map<string, AbortController>())
   const selected = notes.find(item => item.id === active)
 
-  useEffect(() => {
-    if (!saveNotes(paper.hash, notes)) message('Local storage is full or unavailable. Export your highlights before closing the paper.')
-  }, [paper.hash, notes, message])
+  function toggleBookmark(page: number) {
+    const existing = bookmarks.find(b => b.page === page)
+    setBookmarks(items => existing ? items.filter(b => b.page !== page) : [...items, { page, label: '' }])
+    message(existing ? 'Bookmark removed from page ' + page + '.' : 'Page ' + page + ' bookmarked.')
+  }
+
+  function renameBookmark(page: number, label: string) {
+    setBookmarks(items => items.map(b => b.page === page ? { ...b, label: label.trim() } : b))
+  }
+
+  function importBackup(text: string) {
+    try {
+      const merged = importNotebook(text, initial, data)
+      const changed = merged.reading !== reading || merged.notes.some((n, i) => n !== notes[i]) ||
+        merged.bookmarks.some((b, i) => b !== bookmarks[i])
+      setNotes(merged.notes)
+      setBookmarks(merged.bookmarks)
+      setActive(merged.active)
+      setReading(merged.reading)
+      message(changed ? 'Backup imported. Existing notes and bookmarks were kept.' : 'All items are already in this notebook.')
+      return merged
+    } catch (error) {
+      message(error instanceof Error ? error.message : 'Could not read this backup.')
+    }
+  }
 
   const cancelAll = useCallback(() => {
     for (const controller of pending.current.values()) controller.abort()
@@ -85,5 +141,9 @@ export function useNotebook(paper: Paper, message: (text: string) => void) {
     if (!existing && config.auto && config.key) void explain(note, config)
   }
 
-  return { notes, selected, state: active ? states[active] : undefined, setActive, highlight, remove, restore: (note: Note) => setNotes(old => [...old, note]), update, explain, cancel, cancelAll }
+  return {
+    data, notes, bookmarks, reading, setReading, selected, status, state: active ? states[active] : undefined,
+    setActive, highlight, remove, restore: (note: Note) => setNotes(old => [...old, note]),
+    update, explain, cancel, cancelAll, toggleBookmark, renameBookmark, importBackup,
+  }
 }

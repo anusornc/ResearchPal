@@ -1,26 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { PDFDocument, StandardFonts } from 'pdf-lib'
-
-async function localPaper() {
-  const document = await PDFDocument.create()
-  const font = await document.embedFont(StandardFonts.TimesRoman)
-  const page = document.addPage([612, 792])
-  page.drawText('Evidence from the first trial', { x: 64, y: 680, size: 20, font })
-  page.drawText('A small sample limits the conclusions.', { x: 64, y: 620, size: 16, font })
-  page.drawText('Other private material', { x: 64, y: 584, size: 16, font })
-  document.addPage([612, 792]).drawText('Next page with a new topic.', { x: 72, y: 700, size: 18, font })
-  return { name: 'A private paper.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await document.save()) }
-}
-
-async function dragOver(page: Page, fragment: string) {
-  const line = page.locator('.textLayer span').filter({ hasText: fragment }).first()
-  await expect(line).toBeVisible()
-  const box = (await line.boundingBox())!
-  await page.mouse.move(box.x + 1, box.y + box.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 12 })
-  await page.mouse.up()
-}
+import { expect, test } from '@playwright/test'
+import { configure, dragOver, localPaper } from './helpers.ts'
 
 test('opens the example PDF with selectable text and navigates between saved highlights', async ({ page }) => {
   await page.goto('/')
@@ -50,17 +29,6 @@ test('opens a private file, highlights locally, and restores it after reopening 
   await expect(page.locator('[data-highlight]')).toHaveCount(1)
   expect(sent).toEqual([])
 })
-
-async function configure(page: Page, provider = 'openai', auto = true) {
-  await page.getByRole('button', { name: 'AI settings', exact: true }).first().click()
-  const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('AI provider').selectOption(provider)
-  await dialog.locator('#key').fill('test-api-key-do-not-store')
-  await dialog.getByLabel('Explanation language').selectOption('Thai')
-  if (!auto) await dialog.getByRole('switch').click()
-  await dialog.getByRole('button', { name: /Save/ }).click()
-  await expect(dialog).not.toBeVisible()
-}
 
 test('automatically explains one selection, protects the key and asks a follow-up', async ({ page }) => {
   const calls: { body: Record<string,string>, auth: string | undefined }[] = []
@@ -132,13 +100,15 @@ test('manual mode, failed explanation, retry, and export preserve the passage', 
 for (const [id, model] of [
   ['openai', 'gpt-5.4-mini'], ['gemini', 'gemini-3.1-flash-lite'],
   ['anthropic', 'claude-haiku-5-5'], ['openrouter', 'openai/gpt-5-mini'],
+  ['thaillm', 'pathumma-thaillm-qwen3-8b-think-3.0.0'],
 ] as const) {
   test('browser through local API to simulated ' + id + ' endpoint', async ({ page }) => {
     await page.goto('/')
     await configure(page, id)
     await page.locator('input[type=file]').setInputFiles(await localPaper())
     await dragOver(page, 'A small sample')
-    await expect(page.getByText('This is a simulated response from ' + model + '.')).toBeVisible()
+    const expected = id === 'thaillm' ? 'คำอธิบายจำลองจาก ' + model : 'This is a simulated response from ' + model + '.'
+    await expect(page.locator('.answer')).toHaveText(expected)
   })
 }
 
@@ -153,6 +123,46 @@ test('developer server renders an actual PDF and can explain an existing local m
   await dialog.getByLabel('Explanation language').selectOption('Thai')
   await dialog.getByRole('button', { name: 'Save & explain' }).click()
   await expect(page.getByText('This is a simulated response from gpt-5.4-mini.')).toBeVisible()
+})
+
+test('ThaiLLM keeps a highlight on a language mismatch and retries only on demand', async ({ page }) => {
+  let posts = 0
+  page.on('request', req => { if (req.method() === 'POST') posts++ })
+  await page.goto('http://127.0.0.1:4188/')
+  await configure(page, 'thaillm')
+  await page.getByRole('button', { name: 'AI settings', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const model = dialog.getByLabel('Model ID')
+  const original = await model.inputValue()
+  await model.fill('fixture-english-only')
+  await dialog.getByRole('button', { name: 'Save settings' }).click()
+  const paper = await localPaper()
+  await page.getByLabel('Choose PDF file').setInputFiles(paper)
+  await dragOver(page, 'A small sample')
+  const error = page.locator('.request-error')
+  await expect(error).toContainText('ThaiLLM returned no Thai text')
+  await expect(page.locator('blockquote')).toHaveText('A small sample limits the conclusions.')
+  await expect(page.locator('.answer')).toHaveCount(0)
+  await page.getByRole('tab', { name: /Highlights/ }).click()
+  await expect(page.getByText('Explanation saved')).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Explain' }).click()
+  await error.getByRole('button', { name: 'AI settings' }).click()
+  await model.fill(original)
+  await dialog.getByRole('button', { name: 'Save settings' }).click()
+  await expect(dialog).not.toBeVisible()
+  expect(posts).toBe(1)
+  await error.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator('.answer')).toHaveText('คำอธิบายจำลองจาก ' + original)
+  await expect(page.locator('[data-highlight]')).toHaveCount(1)
+  await page.getByRole('tab', { name: /Highlights/ }).click()
+  await page.getByRole('button', { name: 'More export options' }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Annotated PDF' }).click()
+  expect(await (await download).failure()).toBeNull()
+  await page.reload()
+  await page.getByLabel('Choose PDF file').setInputFiles(paper)
+  await expect(page.locator('.answer')).toHaveText('คำอธิบายจำลองจาก ' + original)
+  expect(posts).toBe(2)
 })
 
 test('search jumps across pages, then closing search removes the result overlay', async ({ page }) => {

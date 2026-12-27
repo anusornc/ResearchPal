@@ -1,22 +1,39 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import {
-  ChevronLeft, ChevronRight, Highlighter, Maximize, Minimize, Minus, MousePointer2,
+  Bookmark, ChevronLeft, ChevronRight, Compass, Highlighter, Maximize, Minimize, Minus, MousePointer2,
   MoveHorizontal, PanelLeft, PanelRightOpen, Plus, Search,
 } from 'lucide-react'
 import { IconButton, Palette } from '../components/Controls.tsx'
 import { PdfPage } from './PdfPage.tsx'
 import { Thumbnails } from './Thumbnails.tsx'
 import { FindBar, type Match } from './FindBar.tsx'
+import { LineTools, useLineGuide } from './LineGuide.tsx'
+import { guideFor, type LineCursor, type Progress } from './guides.ts'
 import { noteAt, selectedPassage } from './selection.ts'
-import type { MarkColor, Note, Passage } from './annotations.ts'
+import { normalizeRects, type Bookmark as PageBookmark, type MarkColor, type Note, type Passage } from './annotations.ts'
+import { maxPassage } from '../shared/contracts.ts'
+import type { Position } from './notebook.ts'
+import { readPosition, savePosition } from './storage.ts'
 import type { Paper } from './pdf.ts'
 
-export type ReaderHandle = { jump: (page: number, fraction?: number) => void }
+export type ReaderHandle = {
+  jump: (page: number, fraction?: number) => void
+  currentPage: number
+  flush: () => void
+  restore: (position: Position) => void
+  find: () => void
+}
 
 interface ReaderProps {
   ref: Ref<ReaderHandle>
   paper: Paper
+  guide?: Progress
+  showGuide: () => void
+  moveLine: (cursor: LineCursor) => void
+  pauseGuide: () => void
   notes: Note[]
+  bookmarks: PageBookmark[]
+  toggleBookmark: (page: number) => void
   active?: string
   onSelect: (selection: Passage, color: MarkColor) => void
   onOpen: (note: Note) => void
@@ -30,40 +47,110 @@ interface ReaderProps {
 const zoomSteps = [.25, .33, .5, .67, .75, .9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4]
 const breakpoint = '(max-width: 860px)'
 
-export function Reader({ ref, paper, notes, active, onSelect, onOpen, onMessage, panelOpen, showPanel, focus, toggleFocus }: ReaderProps) {
+export function Reader({ ref, paper, notes, bookmarks, toggleBookmark, active, onSelect, onOpen, onMessage,
+  panelOpen, showPanel, focus, toggleFocus, guide, showGuide, moveLine, pauseGuide }: ReaderProps) {
+  const cursor = guide?.id === 'lines' && !guide.finished ? guide.line : undefined
   const area = useRef<HTMLDivElement>(null)
   const [available, setAvailable] = useState(0)
-  const [zoom, setZoom] = useState<'fit' | 'initial' | number>('initial')
-  const [current, setCurrent] = useState(1)
+  const [resume, setResume] = useState(() => readPosition(paper.hash, paper.pdf.numPages))
+  const [zoom, setZoom] = useState(resume.zoom)
+  const [current, setCurrent] = useState(resume.page)
   const [editing, setEditing] = useState<string | null>(null)
   const [pages, setPages] = useState(false)
   const [find, setFind] = useState(false)
   const [match, setMatch] = useState<Match | null>(null)
-  const [nearby, setNearby] = useState(() => new Set([1]))
+  const [nearby, setNearby] = useState(() => new Set([resume.page]))
   const [marker, setMarker] = useState(true)
   const [color, setColor] = useState<MarkColor>('yellow')
   const [mobilePalette, setMobilePalette] = useState(false)
-  const position = useRef({ page: 1, fraction: 0 })
+  const position = useRef(resume)
+  const timer = useRef<number | undefined>(undefined)
+  const booked = useMemo(() => new Set(bookmarks.map(b => b.page)), [bookmarks])
   const selecting = useRef(false)
   const count = paper.pdf.numPages
   const natural = paper.size.width * 96 / 72
   const scale = zoom === 'initial' ? Math.min(1, available / natural) : zoom === 'fit' ? available / natural : zoom
   const width = Math.round(natural * scale)
   const grouped = useMemo(() => Map.groupBy(notes, note => note.page), [notes])
-  useEffect(() => { if (match) jump(match.page) }, [match])
+  const lines = useLineGuide(paper, cursor, moveLine)
+  const marked = match ?? lines.line
+  useEffect(() => { if (match) scrollToPage(match.page) }, [match])
+  useEffect(() => {
+    if (!cursor) return
+    setFind(false)
+    setMatch(null)
+    const sheet = area.current?.querySelector<HTMLElement>('[data-page="' + cursor.page + '"]')
+    const view = area.current?.getBoundingClientRect()
+    if (!sheet || !view) return
+    const bounds = sheet.getBoundingClientRect()
+    if (bounds.top >= view.bottom || bounds.bottom <= view.top || !lines.count) {
+      scrollToPage(cursor.page, lines.line?.fraction)
+    }
+  }, [cursor, lines.line, lines.count])
 
-  function jump(number: number, fraction = 0) {
+  const flushPosition = useCallback(() => {
+    if (timer.current === undefined) return
+    window.clearTimeout(timer.current)
+    timer.current = undefined
+    savePosition(paper.hash, position.current)
+  }, [paper.hash])
+
+  useEffect(() => {
+    window.addEventListener('pagehide', flushPosition)
+    document.addEventListener('visibilitychange', flushPosition)
+    return () => {
+      window.removeEventListener('pagehide', flushPosition)
+      document.removeEventListener('visibilitychange', flushPosition)
+      flushPosition()
+    }
+  }, [flushPosition])
+
+  function scrollToPage(number: number, fraction = 0) {
     const el = area.current!
     const page = Math.max(1, Math.min(count, number))
     const sheet = el.querySelector<HTMLElement>('[data-page="' + page + '"]')
     if (!sheet) return
-    const y = sheet.offsetTop - 22 + (fraction ? fraction * sheet.offsetHeight - el.clientHeight * .22 : 0)
-    el.scrollTop = Math.max(sheet.offsetTop - 22, y)
+    const start = sheet.offsetTop - el.querySelector<HTMLElement>('.sheet')!.offsetTop
+    el.scrollTop = start + Math.max(0, fraction * sheet.offsetHeight - el.clientHeight * .22)
+    position.current = { ...position.current, page, fraction: (el.scrollTop - start) / sheet.offsetHeight }
+    savePosition(paper.hash, position.current)
     setCurrent(page)
     setEditing(null)
     if (matchMedia(breakpoint).matches) setPages(false)
   }
-  useImperativeHandle(ref, () => ({ jump }))
+  function jump(number: number, fraction = 0) {
+    scrollToPage(number, fraction)
+    if (cursor) lines.startPage(number, fraction)
+  }
+  function openFind() {
+    setFind(true)
+    area.current?.parentElement?.querySelector<HTMLInputElement>('.find-bar input')?.focus()
+  }
+  function highlightLine() {
+    const line = lines.line
+    if (!line) return
+    if (line.text.length > maxPassage) { onMessage('This line is too long. Drag to highlight a shorter passage.'); return }
+    const sheet = area.current?.querySelector<HTMLElement>('[data-page="' + line.page + '"]')
+    if (!sheet) return
+    const boxes = [...sheet.querySelectorAll('.line-focus')].map(el => el.getBoundingClientRect())
+    const rects = normalizeRects(boxes, sheet.getBoundingClientRect())
+    if (!rects.length) {
+      setFind(false)
+      setMatch(null)
+      scrollToPage(line.page, line.fraction)
+      onMessage('Wait for the line marker, then highlight the line.')
+      return
+    }
+    onSelect({ page: line.page, text: line.text, rects }, color)
+  }
+  function restore(next: Position) {
+    position.current = next
+    setZoom(next.zoom)
+    setCurrent(next.page)
+    setResume(next)
+    savePosition(paper.hash, next)
+  }
+  useImperativeHandle(ref, () => ({ jump, currentPage: current, flush: flushPosition, restore, find: openFind }))
 
   useLayoutEffect(() => {
     const el = area.current!
@@ -78,13 +165,17 @@ export function Reader({ ref, paper, notes, active, onSelect, onOpen, onMessage,
   useLayoutEffect(() => {
     if (!width) return
     const el = area.current!
-    const { page, fraction } = position.current
+    const { page, fraction, horizontal } = position.current
     const sheet = el.querySelector<HTMLElement>('[data-page="' + page + '"]')
     if (sheet) {
-      el.scrollTop = sheet.offsetTop - 22 + fraction * sheet.offsetHeight
-      el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) / 2)
+      el.scrollTop = sheet.offsetTop - el.querySelector<HTMLElement>('.sheet')!.offsetTop + fraction * sheet.offsetHeight
+      el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) * horizontal)
+      if (position.current.zoom !== zoom) {
+        position.current = { ...position.current, zoom }
+        savePosition(paper.hash, position.current)
+      }
     }
-  }, [width])
+  }, [width, zoom, paper.hash, resume])
 
   useEffect(() => {
     const el = area.current!
@@ -104,6 +195,7 @@ export function Reader({ ref, paper, notes, active, onSelect, onOpen, onMessage,
   }, [paper])
 
   function trackPage() {
+    if (!width) return
     const el = area.current!
     const pos = el.scrollTop + Math.min(200, el.clientHeight * .35)
     const sheets = el.querySelectorAll<HTMLElement>('.sheet')
@@ -115,7 +207,14 @@ export function Reader({ ref, paper, notes, active, onSelect, onOpen, onMessage,
     }
     if (el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1) low = sheets.length - 1
     const sheet = sheets[low]!
-    position.current = { page: low + 1, fraction: (el.scrollTop + 22 - sheet.offsetTop) / sheet.offsetHeight }
+    const fraction = (el.scrollTop + sheets[0]!.offsetTop - sheet.offsetTop) / sheet.offsetHeight
+    const maxLeft = el.scrollWidth - el.clientWidth
+    position.current = {
+      page: low + 1, fraction: Math.max(-1, Math.min(1, fraction)), zoom,
+      horizontal: maxLeft > 0 ? Math.min(1, Math.max(0, el.scrollLeft / maxLeft)) : .5,
+    }
+    timer.current ??= window.setTimeout(flushPosition, 150)
+    if (low + 1 !== current) flushPosition()
     setCurrent(low + 1)
   }
 
@@ -124,8 +223,16 @@ export function Reader({ ref, paper, notes, active, onSelect, onOpen, onMessage,
       if (document.querySelector('dialog[open]')) return
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault()
-        setFind(true)
-        area.current?.parentElement?.querySelector<HTMLInputElement>('.find-bar input')?.focus()
+        openFind()
+      }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing &&
+          !(e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) {
+        const key = e.key.toLowerCase()
+        if (key === 'b' && !e.repeat) toggleBookmark(current)
+        if (cursor && (key === 'j' || key === 'k')) {
+          e.preventDefault()
+          lines.step(key === 'j' ? 1 : -1)
+        }
       }
       if (e.key === 'Escape') {
         if (find) { setFind(false); setMatch(null) }
@@ -136,7 +243,7 @@ export function Reader({ ref, paper, notes, active, onSelect, onOpen, onMessage,
     }
     document.addEventListener('keydown', shortcut)
     return () => document.removeEventListener('keydown', shortcut)
-  }, [find, pages, focus, toggleFocus])
+  }, [find, pages, focus, toggleFocus, current, toggleBookmark, cursor, lines])
 
   useEffect(() => {
     if (!marker) return
@@ -224,12 +331,22 @@ export function Reader({ ref, paper, notes, active, onSelect, onOpen, onMessage,
         </div>
       </div>
       <div className="tools-group view-tools">
+        <IconButton label={booked.has(current) ? 'Remove bookmark from page ' + current : 'Bookmark page ' + current}
+          aria-keyshortcuts="B" aria-pressed={booked.has(current)} onClick={() => toggleBookmark(current)}>
+          <Bookmark fill={booked.has(current) ? 'currentColor' : 'none'}/>
+        </IconButton>
         <IconButton className="focus" label={focus ? 'Exit focus mode' : 'Focus mode'} onClick={toggleFocus}>{focus ? <Minimize /> : <Maximize />}</IconButton>
         {!panelOpen && !focus && <IconButton label="Open assistant" onClick={showPanel}><PanelRightOpen/></IconButton>}
       </div>
     </div>
+    {cursor && <LineTools guide={lines} highlight={highlightLine} pause={pauseGuide}/>}
+    {guide && !cursor && !panelOpen && !focus && <button className="guide-return" aria-label="Return to reading guide" onClick={showGuide}>
+      <Compass size={16}/><strong>{guide.finished ? 'Review guide' : 'Step ' + (guide.step + 1)}</strong>
+      <span>{guide.finished ? guideFor(guide.id).title : guideFor(guide.id).steps[guide.step]!.title}</span>
+      <ChevronRight size={15}/>
+    </button>}
     <div className="viewer">
-      {pages && <Thumbnails paper={paper} current={current} jump={jump} close={() => setPages(false)} />}
+      {pages && <Thumbnails paper={paper} current={current} bookmarks={booked} jump={jump} close={() => setPages(false)} />}
       {find && <FindBar paper={paper} onMatch={setMatch} close={() => { setFind(false); setMatch(null) }} />}
       <div ref={area} className={'reader-scroll' + (marker ? ' marking' : '')} onScroll={trackPage}
         onPointerDown={e => {
@@ -241,12 +358,15 @@ export function Reader({ ref, paper, notes, active, onSelect, onOpen, onMessage,
           const sheet = (e.target as HTMLElement).closest<HTMLElement>('.sheet')
           if (!sheet) return
           const hit = noteAt(sheet, notes, e.clientX, e.clientY)
+          const run = (e.target as HTMLElement).closest<HTMLElement>('[data-run]')
+          if (cursor && run) lines.readAt(Number(sheet.dataset.page), Number(run.dataset.run))
           if (hit) onOpen(hit)
         }}>
         <div className="sheets" style={{ minWidth: width + 24 }}>
           {Array.from({ length: count }, (_, i) =>
             <PdfPage key={i} number={i + 1} width={width} nearby={nearby.has(i+1)} paper={paper}
-              active={active} notes={grouped.get(i+1) ?? []} match={match?.page === i+1 ? match : null} />
+              active={active} notes={grouped.get(i+1) ?? []} match={marked?.page === i+1 ? marked : null}
+              guided={!match && !!cursor} />
           )}
         </div>
       </div>

@@ -11,7 +11,7 @@ export interface Paper {
   size: { width: number, height: number }
 }
 
-export async function openPaper(file: File | undefined, signal: AbortSignal): Promise<Paper> {
+export async function openPaper(file: File | undefined, signal: AbortSignal, expectedHash?: string): Promise<Paper> {
   if (file && file.size > 120 * 1024 * 1024) throw new Error('Choose a PDF smaller than 120 MB.')
   const blob: Blob = file ?? await (await fetch('/spacing-effect.pdf', { signal })).blob()
   const data = await blob.arrayBuffer()
@@ -19,6 +19,7 @@ export async function openPaper(file: File | undefined, signal: AbortSignal): Pr
   if (!signature.includes('%PDF-')) throw new Error('This file is not a readable PDF. Choose another file.')
   const digest = await crypto.subtle.digest('SHA-256', data)
   const hash = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('')
+  if (expectedHash && hash !== expectedHash) throw new Error('This is a different PDF. Choose the original file to resume your notes.')
   const { GlobalWorkerOptions, getDocument } = await import('pdfjs-dist')
   signal.throwIfAborted()
   GlobalWorkerOptions.workerSrc = pdfWorker

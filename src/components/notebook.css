@@ -1,0 +1,55 @@
+.assistant { container-type: inline-size; }
+.assistant .panel-head { padding: 0 12px 0 min(20px, var(--inset)); }
+.assistant .tabs { gap: 17px; justify-content: space-between; flex: 1; margin-right: 13px; }
+.assistant .tabs button { font-size: 13px; gap: 5px; }
+.assistant .tabs svg { width: 16px; height: 16px; }
+.assistant .tabs button > span { padding: 2px 5px; max-width: 32px; overflow: hidden; text-overflow: ellipsis; }
+@container (max-width: 406px) {
+  .assistant .tabs button:not(:first-child) svg { display: none; }
+}
+@container (max-width: 372px) {
+  .assistant .tabs { gap: 10px; }
+  .assistant .tabs svg { display: none; }
+  .assistant .tabs button:nth-child(3) span { display: none; }
+}
+@container (max-width: 335px) {
+  .assistant .tabs button span { display: none; }
+  .assistant .panel-head { padding-left: 14px; padding-right: 8px; }
+}
+.personal-note { margin-top: 10px; }
+.personal-note label, .personal-note .text-button { color: var(--green); font-size: 12.5px; font-weight: 540; display: inline-flex; align-items: center; gap: 6px; }
+.personal-note p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.62; margin-top: 6px; }
+.personal-note textarea, .bookmark-row input, .search-box {
+  display: flex; align-items: center; border: 1px solid #d8dfdc; border-radius: 9px;
+  width: 100%; padding: 9px 11px; outline: none; line-height: 1.5; font-size: 13.5px; background: white;
+}
+.personal-note textarea { resize: vertical; margin-top: 7px; min-height: 76px; max-height: 30vh; }
+.memo-actions { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 11.5px; margin-top: 6px; }
+.personal-note textarea:focus, .bookmark-row input:focus, .search-box:focus-within { border-color: #77b5a3; box-shadow: 0 0 0 3px #15705212; }
+.thread .response { margin-top: 22px; }
+.search-box { width: auto; gap: 8px; color: var(--muted); flex: none; }
+.panel-body > .search-box { margin: 18px var(--inset) 0; }
+.search-box input { flex: 1; outline: none; border: none; color: var(--ink); padding: 0; background: transparent; }
+.no-results { font-size: 13.5px; color: var(--muted); text-align: center; padding: 30px 12px; }
+.highlight-item .memo-preview { border-left: 2px solid #b1cfc4; padding-left: 9px; -webkit-line-clamp: 2; color: var(--muted); font-size: 13px; }
+.bookmark-row { display: flex; align-items: center; gap: 4px; min-height: 68px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.bookmark-link { flex: 1; min-width: 0; text-align: left; display: flex; align-items: center; gap: 11px; font-size: 14px; font-weight: 560; line-height: 1.55; padding: 8px 0; }
+.bookmark-link svg, .bookmark-link:hover { color: var(--green); }
+.bookmark-link span { overflow-wrap: anywhere; }
+.bookmark-link small { display: block; margin-top: 2px; color: var(--muted); font-weight: 440; }
+.bookmark-row .icon-button svg, .entry-actions .icon-button svg { width: 15px; height: 15px; }
+.bookmark-row .icon-button { color: var(--muted); width: 28px; }
+.save-status { display: flex; align-items: center; gap: 5px; justify-content: center; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+.save-status svg { width: 14px; height: 14px; color: var(--green); }
+.export-buttons { position: relative; display: flex; }
+.export-buttons > button:first-child { border-radius: 9px 0 0 9px; }
+.export-buttons > button:nth-child(2) { border-radius: 0 9px 9px 0; border-left: none; width: 42px; }
+.export button:disabled { color: #9da8a4; }
+.export-options { bottom: calc(100% + 6px); right: 0; min-width: 220px; }
+.thumbnail { position: relative; }
+.thumb-bookmark { position: absolute; color: var(--green); top: -3px; right: 5px; filter: drop-shadow(0 1px 1px #15362c22); }
+.notice { flex: none; padding: 9px 16px; display: flex; justify-content: center; align-items: center; gap: 10px; font-size: 13px; background: #fff5dd; color: #734d17; }
+.resume-notice { color: #315447; background: #e7f5ef; border-bottom: 1px solid #d1e8dc; padding: 4px 12px; }
+.resume-notice span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.resume-notice .text-button { flex: none; font-size: 13px; }
+.resume-notice strong { font-weight: 620; }

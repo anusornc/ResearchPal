@@ -1,38 +1,35 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  AlignLeft, ArrowUp, Bookmark, BookOpen, Check, ChevronDown, Copy, Download, Ellipsis,
-  Globe2, Highlighter, KeyRound, Lightbulb, LoaderCircle, PanelRightClose, RefreshCw,
+  AlignLeft, ArrowUp, Bookmark, BookOpen, Check, ChevronDown, Compass, Copy, Ellipsis,
+  Globe2, Highlighter, KeyRound, Lightbulb, Link2, LoaderCircle, PanelRightClose, Pencil, RefreshCw,
   Sparkles, Trash2, X,
 } from 'lucide-react'
-import { colors, orderNotes, toMarkdown, type MarkColor, type Note } from '../reader/annotations.ts'
-import { download } from '../reader/pdf.ts'
+import { exampleFor, type MarkColor, type Note } from '../reader/annotations.ts'
+import { answerFor, editAnswer } from '../reader/guides.ts'
+import { NotebookPanel, type NotebookProps } from './NotebookPanel.tsx'
+import { GuidePanel, GuideStrip, type GuideControls } from './GuidePanel.tsx'
+import { usePopup } from './usePopup.ts'
 import type { RequestState } from '../reader/useNotebook.ts'
 import { languages, maxQuestion, type Settings } from '../shared/contracts.ts'
 import { IconButton, Palette, Switch } from './Controls.tsx'
 
-interface AssistantProps {
-  notes: Note[]
-  name: string
+export type AssistantTab = 'explain' | 'highlights' | 'bookmarks' | 'guide'
+interface AssistantProps extends NotebookProps {
+  guide?: GuideControls
+  showGuides: () => void
+  editMemo: (text: string) => void
   note?: Note
   state?: RequestState
-  tab: 'explain' | 'highlights'
+  tab: AssistantTab
   settings: Settings
-  setTab: (t: 'explain' | 'highlights') => void
+  setTab: (t: AssistantTab) => void
   close: () => void
-  choose: (note: Note) => void
   changeColor: (color: MarkColor) => void
   remove: () => void
   ask: (question?: string) => void
   stop: () => void
   update: (value: Settings) => void
   configure: () => void
-  message: (text: string) => void
-}
-
-const examples: Record<string, string> = {
-  'example-1': 'Three 20-minute study sessions on different days can help you recall more than one 60-minute session the night before a test.',
-  'example-2': 'Try recalling a new term the next day. If you remember after a little effort, the gap gave you a chance to practice retrieving it.',
-  'example-3': 'You might review tomorrow for a quiz next week, but leave more time between reviews for a final exam in three months.',
 }
 
 function CopyButton({ text, message }: { text: string, message: AssistantProps['message'] }) {
@@ -48,15 +45,7 @@ function CopyButton({ text, message }: { text: string, message: AssistantProps['
 }
 
 function Quote({ note, choose, changeColor, remove, message }: Pick<AssistantProps, 'choose' | 'changeColor' | 'remove' | 'message'> & { note: Note }) {
-  const [menu, setMenu] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    function outside(e: Event) { if (!box.current?.contains(e.target as Node)) setMenu(false) }
-    function key(e: KeyboardEvent) { if (e.key === 'Escape') setMenu(false) }
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('keydown', key)
-    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', key) }
-  }, [])
+  const { open: menu, setOpen: setMenu, menu: box } = usePopup()
 
   return <div className="quote" data-color={note.color}>
     <div className="quote-bar">
@@ -80,19 +69,49 @@ function Quote({ note, choose, changeColor, remove, message }: Pick<AssistantPro
   </div>
 }
 
+function PersonalNote({ note, editMemo, status }: AssistantProps & { note: Note }) {
+  const [editing, setEditing] = useState(false)
+  if (editing) return <div className="personal-note">
+    <label htmlFor="personal-memo"><Pencil size={13}/>My note</label>
+    <textarea id="personal-memo" value={note.memo ?? ''} rows={3} maxLength={10000} autoFocus
+      placeholder="Add a thought, question or connection…" onChange={e => editMemo(e.target.value)}
+      onKeyDown={e => { if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) setEditing(false) }}/>
+    <div className="memo-actions">
+      <span>{status === 'saving' ? 'Saving…' : status === 'saved' ? 'Saved locally · Never sent to AI' : 'Not saved'}</span>
+      <button className="text-button" onClick={() => setEditing(false)}>Done</button>
+    </div>
+  </div>
+  return <div className="personal-note">
+    <button className="text-button" aria-label={note.memo?.trim() ? 'Edit note' : 'Add note'}
+      onClick={() => setEditing(true)}><Pencil size={13}/>{note.memo?.trim() ? 'My note' : 'Add note'}</button>
+    {note.memo?.trim() && <p>{note.memo}</p>}
+  </div>
+}
+
 function ExplainView(props: AssistantProps & { note: Note }) {
   const { note, state, ask, stop, settings, configure, message } = props
   const [question, setQuestion] = useState('')
   const thread = useRef<HTMLDivElement>(null)
   const hasKey = !!settings.key
-  const example = note.source === 'Example' ? examples[note.id] : undefined
+  const example = exampleFor(note)
+  const guide = props.guide
+  const answer = guide && answerFor(guide.plan)
+  const replyCount = useRef(note.followUps.length)
   useEffect(() => {
-    if (note.followUps.length || state?.question) thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: 'smooth' })
+    if (note.followUps.length > replyCount.current || state?.question) thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: 'smooth' })
+    replyCount.current = note.followUps.length
   }, [note.followUps.length, state?.question, state?.error])
 
   return <>
     <div className="thread" ref={thread}>
       <Quote {...props} />
+      {guide && answer && !guide.plan.finished && <button className="text-button attach-step" onClick={() => {
+        if (!answer.evidence.includes(note.id)) {
+          guide.change(editAnswer(guide.plan, { evidence: [...answer.evidence, note.id] }))
+        }
+        props.setTab('guide')
+      }}><Link2 size={15}/>{answer.evidence.includes(note.id) ? 'View linked step' : 'Attach to this step'}</button>}
+      <PersonalNote {...props}/>
       {note.answer && <div className="response">
         <div className="response-bar">
           <Sparkles className="accent" size={19} strokeWidth={2}/>
@@ -114,7 +133,7 @@ function ExplainView(props: AssistantProps & { note: Note }) {
         <Sparkles size={25} />
         <h2>{hasKey ? 'Ready to explain' : 'Explain this highlight'}</h2>
         <p>{hasKey ? 'Send the selected passage to your provider for a plain-language explanation.' :
-          'Add your provider’s API key to get an explanation. Your highlight is saved in this browser.'}</p>
+          'Add your provider’s API key to get an explanation. You can also keep reading and add your own notes.'}</p>
         <button className="button primary" onClick={() => ask()}>{hasKey ? <Sparkles/> : <KeyRound/>}{hasKey ? 'Explain highlight' : 'Set up AI'}</button>
       </div>}
       {note.followUps.map((item, i) =>
@@ -162,43 +181,28 @@ function ExplainView(props: AssistantProps & { note: Note }) {
   </>
 }
 
-function Highlights({ notes, name, choose }: Pick<AssistantProps, 'notes' | 'name' | 'choose'>) {
-  return <>
-    <div className="highlights-list">
-      {orderNotes(notes).map(note =>
-        <button key={note.id} onClick={() => choose(note)} className="highlight-item" data-color={note.color}>
-          <div><span className="dot"/>Page {note.page}<span>{colors[note.color]}</span></div>
-          <p>{note.text}</p>
-          {note.answer && <small><Sparkles size={13}/>{note.source === 'Example' ? 'Sample explanation' : 'Explanation saved'}</small>}
-        </button>
-      )}
-    </div>
-    <div className="export">
-      <button className="button secondary" onClick={() => download(new Blob([toMarkdown(name, notes)], { type: 'text/markdown;charset=utf-8' }), name.replace(/\.pdf$/i, '') + ' - Highlights.md')}>
-        <Download/>Export highlights
-      </button>
-    </div>
-  </>
-}
-
 export function Assistant(props: AssistantProps) {
-  const { notes, note, settings, tab, setTab, close } = props
+  const { data: { notes, bookmarks }, note, settings, tab, setTab, close } = props
   return <aside aria-label="Reading assistant" className="assistant">
     <div className="panel-head">
       <div className="tabs" role="tablist" aria-label="Assistant view">
         <button role="tab" aria-selected={tab === 'explain'} onClick={() => setTab('explain')}><Sparkles/>Explain</button>
-        <button role="tab" aria-selected={tab === 'highlights'} onClick={() => setTab('highlights')}><Bookmark/>Highlights<span>{notes.length}</span></button>
+        <button role="tab" aria-selected={tab === 'highlights'} onClick={() => setTab('highlights')}><Highlighter/>Highlights<span>{notes.length}</span></button>
+        <button role="tab" aria-selected={tab === 'bookmarks'} onClick={() => setTab('bookmarks')}><Bookmark/>Bookmarks{bookmarks.length > 0 && <span>{bookmarks.length}</span>}</button>
       </div>
       <IconButton label="Close assistant" onClick={close}><PanelRightClose/></IconButton>
     </div>
+    {props.guide && <GuideStrip guide={props.guide} open={tab === 'guide'} show={() => setTab('guide')} choose={props.showGuides}/>}
     <div role="tabpanel" className="panel-body">
-      {tab === 'explain' && note ? <ExplainView key={note.id} {...props} note={note} />
-        : tab === 'highlights' && notes.length > 0 ? <Highlights {...props} />
+      {tab === 'guide' && props.guide ? <GuidePanel {...props} guide={props.guide}/>
+        : tab === 'explain' && note ? <ExplainView key={note.id} {...props} note={note} />
+        : tab === 'highlights' || tab === 'bookmarks' ? <NotebookPanel {...props} view={tab} />
         : <div className="empty-panel">
           <div><Highlighter size={26}/></div>
-          <h2>{tab === 'explain' ? 'Highlight a passage' : 'No highlights yet'}</h2>
+          <h2>Highlight a passage</h2>
           <p>Drag across a line in the PDF to highlight it. {settings.key && settings.auto ? 'An explanation will appear here automatically.' : 'Your highlights stay in this browser.'}</p>
           {notes.length > 0 && <button className="text-button" onClick={() => setTab('highlights')}>Browse saved highlights</button>}
+          {!props.guide && <button className="text-button" onClick={props.showGuides}><Compass size={16}/>Choose a reading guide</button>}
           {!settings.key && <button className="button secondary" onClick={props.configure}><KeyRound/>Set up AI</button>}
         </div>}
     </div>

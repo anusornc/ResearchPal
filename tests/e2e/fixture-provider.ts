@@ -24,6 +24,14 @@ globalThis.fetch = async (url, init) => {
     body.instructions.includes('Thai') && JSON.parse(body.input).passage === expected) {
     return Response.json({ output: [{ type: 'message', content: [{ type: 'output_text', text: answer }] }] })
   }
+  if (url === 'https://thaillm.or.th/api/v1/chat/completions' && body.max_tokens === 2048 && body.temperature === 0.3 &&
+      body.messages[0].content.includes('ภาษาไทย') && JSON.parse(body.messages[1].content).passage === expected &&
+      JSON.parse(body.messages[1].content).task?.includes('ภาษาไทย')) {
+    const content = body.model === 'fixture-english-only'
+      ? '<think>ร่าง</think>This reply is in the wrong language.'
+      : '<think>draft</think>คำอธิบายจำลองจาก ' + body.model
+    return Response.json({ choices: [{ message: { content } }] })
+  }
   if ((url === 'https://openrouter.ai/api/v1/chat/completions' || url === 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions') &&
     body.messages[0].content.includes('Thai') && JSON.parse(body.messages[1].content).passage === expected) {
     return Response.json({ choices: [{ message: { content: answer } }] })

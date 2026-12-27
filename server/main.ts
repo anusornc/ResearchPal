@@ -36,7 +36,7 @@ const server = createServer((req, res) => {
 
 const serve = development
   ? (await (await import('vite')).createServer({
-      server: { middlewareMode: true, hmr: { server }, cors: false },
+      server: { middlewareMode: true, ws: { server }, cors: false },
     })).middlewares
   : sirv('dist', { etag: true })
 

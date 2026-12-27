@@ -1,30 +1,43 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FolderOpen, LoaderCircle, X } from 'lucide-react'
-import { Assistant } from './components/Assistant.tsx'
+import { BookOpen, FolderOpen, LoaderCircle, X } from 'lucide-react'
+import { Assistant, type AssistantTab } from './components/Assistant.tsx'
 import { Header } from './components/Header.tsx'
+import { GuideDialog } from './components/GuideDialog.tsx'
+import { useSectionIndex } from './components/GuidePanel.tsx'
+import { LibraryDialog } from './components/LibraryDialog.tsx'
 import { SettingsDialog } from './components/SettingsDialog.tsx'
 import { IconButton } from './components/Controls.tsx'
 import { Reader, type ReaderHandle } from './reader/Reader.tsx'
-import { openPaper, type Paper } from './reader/pdf.ts'
+import { openWorkspace, type DocumentState, type OpenOptions } from './reader/openWorkspace.ts'
 import { useNotebook } from './reader/useNotebook.ts'
-import { readPreferences, savePreferences } from './reader/storage.ts'
+import { chooseGuide, updateGuide, type GuideId, type Progress } from './reader/guides.ts'
+import { readPosition, readPreferences, savePreferences, selectPaper } from './reader/storage.ts'
+import type { LibraryEntry } from './reader/library.ts'
 import type { Note } from './reader/annotations.ts'
 import type { Settings } from './shared/contracts.ts'
 
-interface WorkspaceProps {
-  paper: Paper
-  choose: () => void
+interface WorkspaceProps extends DocumentState {
+  previous: LibraryEntry | null
+  dismissPrevious: () => void
+  choose: (hash?: string) => void
+  resume: (file: File, hash: string) => void
+  removed: (hash: string) => void
   sample: () => void
   message: (text: string) => void
   settings: Settings
   setSettings: (s: Settings) => void
 }
 
-function Workspace({ paper, choose, sample, message, settings, setSettings }: WorkspaceProps) {
-  const book = useNotebook(paper, message)
+function Workspace({ paper, entry, available, previous, dismissPrevious, choose, resume, removed, sample, message, settings, setSettings }: WorkspaceProps) {
+  const book = useNotebook(entry, available, message)
   const reader = useRef<ReaderHandle>(null)
+  const [showLibrary, setShowLibrary] = useState(false)
+  const [showGuides, setShowGuides] = useState(false)
+  const [incoming, setIncoming] = useState<string | null>(null)
   const [panel, setPanel] = useState(() => !matchMedia('(max-width: 860px)').matches)
-  const [tab, setTab] = useState<'explain' | 'highlights'>('explain')
+  const [tab, setTab] = useState<AssistantTab>(entry.reading?.active ? 'guide' : 'explain')
+  const plan = book.reading?.plans.find(p => p.id === book.reading?.active)
+  const index = useSectionIndex(paper, !!plan && plan.id !== 'lines' && !plan.finished)
   const [focus, setFocus] = useState(false)
   const [dialog, setDialog] = useState<{ note?: Note, question?: string } | null>(null)
   const [deleted, setDeleted] = useState<Note | null>(null)
@@ -52,6 +65,47 @@ function Workspace({ paper, choose, sample, message, settings, setSettings }: Wo
   function configure() {
     setDialog({})
   }
+  function selectGuide(id: GuideId | null) {
+    const page = reader.current?.currentPage ?? 1
+    if (id || book.reading) book.setReading(prev => chooseGuide(prev, id, page))
+    setShowGuides(false)
+    if (id) {
+      setTab('guide')
+      setPanel(id !== 'lines' || !matchMedia('(max-width: 860px)').matches)
+    } else {
+      if (tab === 'guide') setTab('explain')
+      if (matchMedia('(max-width: 860px)').matches) setPanel(false)
+    }
+  }
+  function changeGuide(patch: Partial<Omit<Progress, 'id'>>) {
+    book.setReading(prev => prev && updateGuide(prev, patch))
+  }
+  function jump(page: number, fraction?: number) {
+    reader.current?.jump(page, fraction)
+    if (matchMedia('(max-width: 860px)').matches) setPanel(false)
+  }
+  function importBackup() {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = '.json,application/json'
+    input.onchange = () => {
+      const file = input.files?.[0]
+      if (!file) return
+      if (file.size > 50 * 1024 * 1024) { message('Choose a backup smaller than 50 MB.'); return }
+      void file.text().then(setIncoming).catch(() => message('Could not read this backup.'))
+    }
+    input.click()
+  }
+  useEffect(() => {
+    if (incoming === null) return
+    const merged = book.importBackup(incoming)
+    setIncoming(null)
+    if (merged) {
+      if (merged.position) reader.current?.restore(merged.position)
+      setTab(merged.reading?.active ? 'guide' : merged.active ? 'explain' : merged.notes.length ? 'highlights' : 'bookmarks')
+      setPanel(true)
+    }
+  }, [incoming])
   function save(config: Settings) {
     setSettings(config)
     if (!savePreferences(config)) message('Preferences could not be saved in this browser.')
@@ -59,21 +113,45 @@ function Workspace({ paper, choose, sample, message, settings, setSettings }: Wo
   const selected = book.selected
 
   return <>
-    {!focus && <Header paper={paper} choose={choose} sample={sample} configure={configure} connected={!!settings.key} />}
+    {!focus && <Header paper={paper} choose={() => choose()} sample={sample} configure={configure} connected={!!settings.key}
+      importBackup={importBackup} showGuides={() => setShowGuides(true)}
+      showLibrary={() => { reader.current?.flush(); setShowLibrary(true) }}/>}
+    {book.status === 'failed' && <div className="notice storage-error" role="alert">
+      Changes aren’t being saved. Export your notes before closing this paper.
+    </div>}
+    {previous && !focus && <div className="notice resume-notice">
+      <BookOpen size={16}/><span>Continue reading <strong>{previous.name}</strong> · Page {readPosition(previous.hash, previous.pages).page}</span>
+      <button className="text-button" onClick={() => choose(previous.hash)}>Choose PDF</button>
+      <IconButton label="Dismiss reminder" onClick={dismissPrevious}><X/></IconButton>
+    </div>}
     <main className="workspace">
       <Reader ref={reader} paper={paper} notes={book.notes} active={selected?.id} panelOpen={panel && !focus}
+        guide={plan} showGuide={() => { setTab('guide'); setPanel(true) }}
+        moveLine={line => changeGuide({ line })} pauseGuide={() => selectGuide(null)}
+        bookmarks={book.bookmarks} toggleBookmark={book.toggleBookmark}
         showPanel={() => setPanel(true)} focus={focus} toggleFocus={() => setFocus(!focus)}
         onSelect={(selection, color) => {
           book.highlight(selection, color, settings)
           setTab('explain')
           setPanel(true)
-          if (focus) message('Highlight saved. Exit focus mode to view it.')
+          if (focus) message('Highlight added. Exit focus mode to view it.')
         }}
         onOpen={showNote} onMessage={message}
       />
       {panel && !focus && <>
         <button className="panel-scrim" aria-label="Return to PDF" onClick={() => setPanel(false)}/>
-        <Assistant note={selected} notes={book.notes} name={paper.name} tab={tab} setTab={setTab} settings={settings}
+        <Assistant note={selected} data={book.data} paper={paper} tab={tab} setTab={setTab} settings={settings}
+          showGuides={() => setShowGuides(true)} guide={plan && {
+            plan, index, jump, change: changeGuide, pause: () => selectGuide(null),
+            search: () => {
+              reader.current?.find()
+              if (matchMedia('(max-width: 860px)').matches) setPanel(false)
+            },
+          }}
+          status={book.status} importBackup={importBackup} renameBookmark={book.renameBookmark}
+          editMemo={memo => { if (selected) book.update(selected.id, item => ({ ...item, memo })) }}
+          toggleBookmark={page => book.toggleBookmark(page ?? reader.current?.currentPage ?? 1)}
+          jump={jump}
           state={book.state} update={save} message={message} close={() => setPanel(false)}
           choose={note => showNote(note, true)} changeColor={color => { if (selected) book.update(selected.id, item => ({ ...item, color })) }}
           remove={() => {
@@ -91,6 +169,9 @@ function Workspace({ paper, choose, sample, message, settings, setSettings }: Wo
         />
       </>}
     </main>
+    {showGuides && <GuideDialog reading={book.reading} choose={selectGuide} close={() => setShowGuides(false)}/>}
+    {showLibrary && <LibraryDialog paper={paper} notebook={book.data} close={() => setShowLibrary(false)}
+      choose={choose} resume={resume} removed={removed}/>}
     {deleted && <div className="toast" role="status">Highlight removed
       <button className="undo" onClick={() => {
         book.restore(deleted)
@@ -109,7 +190,9 @@ function Workspace({ paper, choose, sample, message, settings, setSettings }: Wo
 }
 
 export function App() {
-  const [paper, setPaper] = useState<Paper | null>(null)
+  const [current, setCurrent] = useState<DocumentState | null>(null)
+  const [previous, setPrevious] = useState<LibraryEntry | null>(null)
+  const paper = current?.paper
   const [settings, setSettings] = useState(readPreferences)
   const [loading, setLoading] = useState(true)
   const [toast, setToast] = useState('')
@@ -117,7 +200,11 @@ export function App() {
   const input = useRef<HTMLInputElement>(null)
   const opening = useRef<AbortController | null>(null)
   const message = useCallback((text: string) => setToast(text), [])
-  const choose = () => input.current?.click()
+  const expected = useRef<string | undefined>(undefined)
+  const choose = (hash?: string) => {
+    expected.current = hash
+    input.current?.click()
+  }
 
   useEffect(() => {
     if (!toast) return
@@ -125,16 +212,19 @@ export function App() {
     return () => clearTimeout(timer)
   }, [toast])
 
-  const load = useCallback(async (file?: File) => {
+  const load = useCallback(async (options: OpenOptions = {}) => {
     opening.current?.abort()
     const controller = new AbortController()
     opening.current = controller
     setLoading(true)
     setToast('')
     try {
-      const next = await openPaper(file, controller.signal)
-      if (!controller.signal.aborted) setPaper(next)
-      else void next.task.destroy()
+      const next = await openWorkspace(options, controller.signal)
+      if (!controller.signal.aborted) {
+        setCurrent(next.document)
+        setPrevious(next.previous)
+        setToast(next.warning)
+      } else void next.document.paper.task.destroy()
     } catch (error) {
       if (!controller.signal.aborted) setToast(error instanceof Error ? error.message : 'Could not open this PDF.')
     } finally {
@@ -143,7 +233,7 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    void load()
+    void load({ startup: true })
     return () => opening.current?.abort()
   }, [load])
 
@@ -159,14 +249,28 @@ export function App() {
       e.preventDefault()
       setDragging(false)
       const file = e.dataTransfer.files[0]
-      if (file) void load(file)
+      if (file) void load({ file })
     }}>
     <input ref={input} type="file" hidden accept=".pdf,application/pdf" aria-label="Choose PDF file"
-      onChange={e => { const file = e.target.files?.[0]; if (file) void load(file); e.target.value = '' }} />
-    {paper && <Workspace key={paper.hash} paper={paper} settings={settings} setSettings={setSettings}
-      message={message} choose={choose} sample={() => void load()}/>}
+      onChange={e => {
+        const file = e.target.files?.[0]
+        if (file) void load({ file, expected: expected.current })
+        expected.current = undefined
+        e.target.value = ''
+      }} />
+    {current && <Workspace key={current.paper.hash + current.entry.openedAt} {...current} settings={settings} setSettings={setSettings}
+      message={message} choose={choose} sample={() => void load()} previous={previous}
+      dismissPrevious={() => { setPrevious(null); selectPaper(null) }}
+      resume={(file, expected) => void load({ file, expected })}
+      removed={hash => {
+        if (previous?.hash === hash) setPrevious(null)
+        if (current.paper.hash === hash) {
+          setCurrent(null)
+          void load()
+        }
+      }}/>}
     {!paper && !loading && <div className="fallback"><img src="/mark.svg" alt="" width={48}/><h1>ResearchPal</h1>
-      <button className="button primary" onClick={choose}><FolderOpen /> Open PDF</button></div>}
+      <button className="button primary" onClick={() => choose()}><FolderOpen /> Open PDF</button></div>}
     {(loading || dragging) && <div className={'overlay' + (dragging ? ' drag' : '')} role="status">
       {dragging ? <><FolderOpen/>Drop your PDF here</> : <><LoaderCircle className="spin"/>Opening paper…</>}
     </div>}

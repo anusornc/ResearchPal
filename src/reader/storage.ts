@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { providers, requestSchema, type Settings } from '../shared/contracts.ts'
 import { noteSchema, type Note } from './annotations.ts'
+import { notebookSchema, positionSchema, type Notebook, type Position } from './notebook.ts'
 import sample from './sample.json'
 
 const preferences = requestSchema.pick({ provider: true, model: true, language: true }).extend({ auto: z.boolean() })
@@ -42,4 +43,58 @@ export function readNotes(hash: string, example = false): Note[] {
 
 export function saveNotes(hash: string, notes: Note[]) {
   return write(notesKey(hash), notes)
+}
+
+const positionKey = (hash: string) => 'researchpal:v1:position:' + hash
+const lastPaperKey = 'researchpal:v1:last'
+const pendingKey = (hash: string) => 'researchpal:v1:pending:' + hash
+const pendingSchema = z.object({ id: z.string(), before: notebookSchema, after: notebookSchema })
+export const defaultPosition: Position = { page: 1, fraction: 0, horizontal: .5, zoom: 'initial' }
+
+export function readPosition(hash: string, pages: number): Position {
+  const result = positionSchema.safeParse(read(positionKey(hash)))
+  return result.success && result.data.page <= pages ? result.data : { ...defaultPosition }
+}
+
+export function savePosition(hash: string, position: Position) {
+  return write(positionKey(hash), position)
+}
+
+export function getLastPaper(): string | null {
+  const value = read(lastPaperKey)
+  return typeof value === 'string' ? value : null
+}
+
+export function selectPaper(hash: string | null) {
+  return write(lastPaperKey, hash)
+}
+
+function remove(key: string) {
+  try { localStorage.removeItem(key) } catch { /* Storage may be disabled by the browser. */ }
+}
+
+export function removeLegacyNotes(hash: string) {
+  remove(notesKey(hash))
+}
+
+export function savePending(hash: string, before: Notebook, after: Notebook) {
+  const id = crypto.randomUUID()
+  const change = pendingSchema.parse({ id, before, after })
+  return write(pendingKey(hash), change) ? id : undefined
+}
+
+export function readPending(hash: string) {
+  const result = pendingSchema.safeParse(read(pendingKey(hash)))
+  return result.success ? result.data : undefined
+}
+
+export function clearPending(hash: string, id: string | undefined) {
+  if (id && readPending(hash)?.id === id) remove(pendingKey(hash))
+}
+
+export function forgetPaper(hash: string) {
+  removeLegacyNotes(hash)
+  remove(pendingKey(hash))
+  remove(positionKey(hash))
+  if (getLastPaper() === hash) remove(lastPaperKey)
 }
