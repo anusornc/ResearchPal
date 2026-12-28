@@ -703,3 +703,37 @@ LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
 OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
+
+## OpenThai 2.2 OCR Text v2.2.1 · Apache-2.0
+
+The [OpenThai model release](https://huggingface.co/iapp/OpenThai2.2-OCR-Text-20261127/tree/5ba5795cb210029af4d4bec3497c62e5c2442d97) is from iApp Technology. The detector, two recognizers, digit classifier and character dictionary in [public/ocr](../public/ocr/) are unmodified. The [upstream notice](../public/ocr/NOTICE) credits iApp, PaddlePaddle and the sources used for optional preprocessing. The [Apache 2.0 license](../public/ocr/LICENSE) and [checksums for the distributed files](../public/ocr/SHA256SUMS) accompany these assets.
+
+ResearchPal uses its own TypeScript implementation of line detection, cropping and decoding in a browser worker. The [reference runtime](https://huggingface.co/iapp/OpenThai2.2-OCR-Text-20261127/tree/5ba5795cb210029af4d4bec3497c62e5c2442d97/runtime) informed the preprocessing, model settings and Thai character handling. The Python runtime, optional dewarping models and OCR Markdown model are excluded.
+
+## onnxruntime-web and onnxruntime-common 1.31.1 · MIT
+
+[ONNX Runtime](https://github.com/microsoft/onnxruntime/tree/v1.31.1) runs the OpenThai models locally through its WebAssembly backend. [Upstream third-party notices](https://github.com/microsoft/onnxruntime/blob/v1.31.1/ThirdPartyNotices.txt) describe its dependencies.
+
+```text
+MIT License
+
+Copyright (c) Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

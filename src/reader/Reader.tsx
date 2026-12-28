@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import {
   Bookmark, ChevronLeft, ChevronRight, Compass, Highlighter, Maximize, Minimize, Minus, MousePointer2,
-  MoveHorizontal, PanelLeft, PanelRightOpen, Plus, Search,
+  MoveHorizontal, PanelLeft, PanelRightOpen, Plus, ScanText, Search, Volume2,
 } from 'lucide-react'
 import { IconButton, Palette } from '../components/Controls.tsx'
+import { OcrControls } from '../ocr/OcrControls.tsx'
+import type { Ocr } from '../ocr/useOcr.ts'
+import type { SpokenLine } from './useSpeech.ts'
+import { ReadAloud } from './ReadAloud.tsx'
 import { PdfPage } from './PdfPage.tsx'
 import { Thumbnails } from './Thumbnails.tsx'
 import { FindBar, type Match } from './FindBar.tsx'
@@ -27,6 +31,7 @@ export type ReaderHandle = {
 interface ReaderProps {
   ref: Ref<ReaderHandle>
   paper: Paper
+  ocr: Ocr
   guide?: Progress
   showGuide: () => void
   moveLine: (cursor: LineCursor) => void
@@ -47,7 +52,7 @@ interface ReaderProps {
 const zoomSteps = [.25, .33, .5, .67, .75, .9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4]
 const breakpoint = '(max-width: 860px)'
 
-export function Reader({ ref, paper, notes, bookmarks, toggleBookmark, active, onSelect, onOpen, onMessage,
+export function Reader({ ref, paper, ocr, notes, bookmarks, toggleBookmark, active, onSelect, onOpen, onMessage,
   panelOpen, showPanel, focus, toggleFocus, guide, showGuide, moveLine, pauseGuide }: ReaderProps) {
   const cursor = guide?.id === 'lines' && !guide.finished ? guide.line : undefined
   const area = useRef<HTMLDivElement>(null)
@@ -55,12 +60,19 @@ export function Reader({ ref, paper, notes, bookmarks, toggleBookmark, active, o
   const [resume, setResume] = useState(() => readPosition(paper.hash, paper.pdf.numPages))
   const [zoom, setZoom] = useState(resume.zoom)
   const [current, setCurrent] = useState(resume.page)
+  const [scans, setScans] = useState<ReadonlySet<number>>(() => new Set())
+  const markScan = useCallback((page: number) => {
+    setScans(prev => prev.has(page) ? prev : new Set(prev).add(page))
+  }, [])
   const [editing, setEditing] = useState<string | null>(null)
   const [pages, setPages] = useState(false)
   const [find, setFind] = useState(false)
+  const [listening, setListening] = useState(false)
+  const [spoken, setSpoken] = useState<SpokenLine>()
   const [match, setMatch] = useState<Match | null>(null)
   const [nearby, setNearby] = useState(() => new Set([resume.page]))
   const [marker, setMarker] = useState(true)
+  const [selection, setSelection] = useState<Passage>()
   const [color, setColor] = useState<MarkColor>('yellow')
   const [mobilePalette, setMobilePalette] = useState(false)
   const position = useRef(resume)
@@ -72,8 +84,15 @@ export function Reader({ ref, paper, notes, bookmarks, toggleBookmark, active, o
   const scale = zoom === 'initial' ? Math.min(1, available / natural) : zoom === 'fit' ? available / natural : zoom
   const width = Math.round(natural * scale)
   const grouped = useMemo(() => Map.groupBy(notes, note => note.page), [notes])
-  const lines = useLineGuide(paper, cursor, moveLine)
-  const marked = match ?? lines.line
+  const lines = useLineGuide(paper, cursor, moveLine, ocr.pages)
+  const marked = match ?? lines.line ?? spoken
+  useEffect(() => {
+    if (!spoken) return
+    if (spoken.page !== position.current.page) scrollToPage(spoken.page, spoken.fraction)
+    if (cursor && (cursor.page !== spoken.page || cursor.index !== spoken.index)) {
+      moveLine({ page: spoken.page, index: spoken.index })
+    }
+  }, [spoken])
   useEffect(() => { if (match) scrollToPage(match.page) }, [match])
   useEffect(() => {
     if (!cursor) return
@@ -141,7 +160,7 @@ export function Reader({ ref, paper, notes, bookmarks, toggleBookmark, active, o
       onMessage('Wait for the line marker, then highlight the line.')
       return
     }
-    onSelect({ page: line.page, text: line.text, rects }, color)
+    onSelect({ page: line.page, text: line.text, rects, ocr: line.ocr }, color)
   }
   function restore(next: Position) {
     position.current = next
@@ -235,7 +254,8 @@ export function Reader({ ref, paper, notes, bookmarks, toggleBookmark, active, o
         }
       }
       if (e.key === 'Escape') {
-        if (find) { setFind(false); setMatch(null) }
+        if (ocr.picking) ocr.cancelPick()
+        else if (find) { setFind(false); setMatch(null) }
         else if (pages) setPages(false)
         else if (focus) toggleFocus()
         setMobilePalette(false)
@@ -243,10 +263,26 @@ export function Reader({ ref, paper, notes, bookmarks, toggleBookmark, active, o
     }
     document.addEventListener('keydown', shortcut)
     return () => document.removeEventListener('keydown', shortcut)
-  }, [find, pages, focus, toggleFocus, current, toggleBookmark, cursor, lines])
+  }, [find, pages, focus, toggleFocus, current, toggleBookmark, cursor, lines, ocr])
 
   useEffect(() => {
-    if (!marker) return
+    if (!marker) {
+      // Keep the last plain selection while focus moves to the audio controls.
+      function rememberSelection() {
+        if (!area.current || window.getSelection()?.isCollapsed) return
+        const chosen = selectedPassage(area.current)
+        if (chosen && typeof chosen !== 'string') setSelection(chosen)
+      }
+      document.addEventListener('pointerup', rememberSelection)
+      document.addEventListener('keyup', rememberSelection)
+      document.addEventListener('touchend', rememberSelection)
+      return () => {
+        document.removeEventListener('pointerup', rememberSelection)
+        document.removeEventListener('keyup', rememberSelection)
+        document.removeEventListener('touchend', rememberSelection)
+      }
+    }
+    setSelection(undefined)
     let timer: number
     function finish() {
       if (!area.current) return
@@ -331,6 +367,10 @@ export function Reader({ ref, paper, notes, bookmarks, toggleBookmark, active, o
         </div>
       </div>
       <div className="tools-group view-tools">
+        <IconButton className="speech-tool" label="Read aloud" aria-expanded={listening}
+          onClick={() => setListening(!listening)}><Volume2/><span>Read aloud</span></IconButton>
+        <IconButton className="ocr-tool" label="Text recognition (OCR)" title="Recognize text in images (OCR)"
+          disabled={!!ocr.progress || !!ocr.picking} onClick={() => ocr.setOpen(true)}><ScanText/><span>OCR</span></IconButton>
         <IconButton label={booked.has(current) ? 'Remove bookmark from page ' + current : 'Bookmark page ' + current}
           aria-keyshortcuts="B" aria-pressed={booked.has(current)} onClick={() => toggleBookmark(current)}>
           <Bookmark fill={booked.has(current) ? 'currentColor' : 'none'}/>
@@ -339,6 +379,9 @@ export function Reader({ ref, paper, notes, bookmarks, toggleBookmark, active, o
         {!panelOpen && !focus && <IconButton label="Open assistant" onClick={showPanel}><PanelRightOpen/></IconButton>}
       </div>
     </div>
+    {listening && <ReadAloud page={current} paper={paper} ocr={ocr.pages} mark={setSpoken}
+      line={lines.line} selection={selection} note={notes.find(n => n.id === active)} goTo={scrollToPage} close={() => setListening(false)}/>}
+    <OcrControls ocr={ocr} page={current} paper={paper} scanned={scans.has(current)}/>
     {cursor && <LineTools guide={lines} highlight={highlightLine} pause={pauseGuide}/>}
     {guide && !cursor && !panelOpen && !focus && <button className="guide-return" aria-label="Return to reading guide" onClick={showGuide}>
       <Compass size={16}/><strong>{guide.finished ? 'Review guide' : 'Step ' + (guide.step + 1)}</strong>
@@ -347,10 +390,11 @@ export function Reader({ ref, paper, notes, bookmarks, toggleBookmark, active, o
     </button>}
     <div className="viewer">
       {pages && <Thumbnails paper={paper} current={current} bookmarks={booked} jump={jump} close={() => setPages(false)} />}
-      {find && <FindBar paper={paper} onMatch={setMatch} close={() => { setFind(false); setMatch(null) }} />}
+      {find && <FindBar paper={paper} ocr={ocr.pages} onMatch={setMatch} close={() => { setFind(false); setMatch(null) }} />}
       <div ref={area} className={'reader-scroll' + (marker ? ' marking' : '')} onScroll={trackPage}
         onPointerDown={e => {
           setMobilePalette(false)
+          if (!marker) setSelection(undefined)
           selecting.current = !!(e.target as HTMLElement).closest('.textLayer')
         }}
         onClick={e => {
@@ -365,8 +409,10 @@ export function Reader({ ref, paper, notes, bookmarks, toggleBookmark, active, o
         <div className="sheets" style={{ minWidth: width + 24 }}>
           {Array.from({ length: count }, (_, i) =>
             <PdfPage key={i} number={i + 1} width={width} nearby={nearby.has(i+1)} paper={paper}
+              recognized={ocr.pages.get(i+1)} markScan={markScan}
+              pick={ocr.picking?.page === i + 1 ? region => void ocr.start(i + 1, region, ocr.picking!.keep) : undefined}
               active={active} notes={grouped.get(i+1) ?? []} match={marked?.page === i+1 ? marked : null}
-              guided={!match && !!cursor} />
+              matchStyle={match ? 'search-hit' : lines.line ? 'line-focus' : 'speech-focus'} />
           )}
         </div>
       </div>

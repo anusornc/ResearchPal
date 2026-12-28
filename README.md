@@ -1,6 +1,6 @@
 # ResearchPal
 
-Read a PDF at your own pace or follow a guided review. Highlight a passage to see an explanation beside the paper, save your own thoughts and bookmark key pages. ResearchPal is a local, single-user TypeScript application built with React, PDF.js and a Node.js server. Reading guides and notebooks work without an API key. AI explanations use your own provider key.
+Read a PDF at your own pace or follow a guided review. Highlight a passage to see an explanation beside the paper, save your own thoughts and bookmark key pages. ResearchPal is a local, single-user TypeScript application built with React, PDF.js and a Node.js server. Reading guides, notebooks, read-aloud playback and local text recognition (OCR) work without an API key. AI explanations use your own provider key.
 
 ![ResearchPal showing a yellow highlight in an example paper and its explanation](docs/reader.png)
 
@@ -10,10 +10,11 @@ Use Node.js 22.13 or newer and npm. Node.js 24 LTS is a good choice.
 
 ```sh
 npm ci
-npm run dev
+npm run build
+npm start
 ```
 
-Open [ResearchPal on this computer](http://127.0.0.1:5173/). For a production build, run `npm run build` followed by `npm start` instead. Both modes use the same loopback address. Run one at a time. To change the port, use a command such as `PORT=5180 npm run dev`.
+Open [ResearchPal on this computer](http://127.0.0.1:5173/). For future reading sessions, run `npm start` again. Rebuild after updating the code. For development, use `npm run dev`, which can reload open tabs when source files change. Both modes use the same loopback address. Run one at a time. To change the port, use a command such as `PORT=5180 npm start`.
 
 The Node server handles the explanation route and serves PDF.js resources. Opening the HTML file or hosting only the built frontend will omit these services.
 
@@ -28,6 +29,37 @@ The Node server handles the explanation route and serves PDF.js resources. Openi
 Already highlighted something without a key? Select that highlight, choose **Set up AI** and then **Save & explain**. Previously saved passages stay local until you explicitly request an explanation for them.
 
 On narrow screens, use the top-right panel icon to open the assistant. Tap the marker to see color choices and **Select only**. On desktop, use **Ctrl+F** or **Command+F** to find text in the whole paper. Press **Escape** to close search or leave focus mode.
+
+## Listen to a paper for free
+
+Open [**Read aloud**](docs/read-aloud.png) with the speaker icon in the PDF toolbar. Choose **From page** to continue through the paper or **This page only** to stop before the next page, then press **Play**. Pause, skip forward or replay the previous passage. Choose a speed from 0.5× to 2×. The temporary line marker follows the voice without creating a highlight.
+
+- **Listen to a selection.** Choose **Select only**, select a passage on a page and open **Read aloud**. Choose **Selection** if the player is already open. This leaves the notebook unchanged and makes no AI request.
+- **Review a highlight.** Select an existing highlight and choose **Highlight** or its saved **Explanation** in the player. Creating a new highlight can still trigger Auto-explain if you configured a provider.
+- **Practice one line.** Start the **Line by line** guide, choose a line and open the player. Use **Current line** to repeat it, or **From page** to have the guide follow continuous playback.
+- **Read a scan.** Choose **Recognize text** and run OCR first. For a scanned paper, **All scanned pages** prepares multiple pages. If playback reaches a page without readable text, recognize it or move to another page and press **Play** again.
+
+**Auto · EN / TH** chooses a local English or Thai voice for each passage. Select a specific installed voice for other languages or to override the choice. Your browser remembers the voice and speed. Switching papers stops speech. Reopening a paper restores the usual reading position and waits for you to press **Play**.
+
+ResearchPal only offers voices the browser [identifies as local](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService). There is no speech subscription, API key, character allowance or usage charge. Availability and pronunciation depend on your browser and device. On a Mac, [add voices](https://support.apple.com/guide/mac-help/change-the-voice-your-mac-uses-to-speak-text-mchlp2290/mac) in **System Settings → Accessibility → Read & Speak**. Download any missing voice while online, then reopen the player. Check the PDF for equations, tables and complex layouts where reading order can be inaccurate.
+
+## Highlight text in scans and images
+
+[Open the scanned practice paper](http://127.0.0.1:5173/?sample=scan) with the local server running, or choose **Open scanned sample** from the document menu. Both pages contain only images. Try recognizing the first page, then highlighting the English abstract or the Thai passage below it.
+
+1. Select **Recognize text** when the reader detects a page without selectable text. If a picture sits beside ordinary text, open **OCR** on the toolbar or **Recognize text (OCR)** in the document menu next to the filename.
+2. Choose **This page** to keep existing PDF text and add text from images. For a figure, table or small passage, choose **Select an area → Draw area** and drag a box around the text. Release to recognize the area, or press **Escape** to cancel. **All scanned pages** skips pages that already have selectable or recognized text.
+3. For a page or a batch, click **Start OCR**. You can keep reading while it runs. **Stop OCR** keeps pages that finished.
+4. Use [**Review text**](docs/ocr-review.png) to compare a line with its original image and fix errors. Save changes before quoting. Edits apply to future selections. Existing highlights keep their original wording.
+5. Drag over the passage to highlight it. Find, section shortcuts, **Line by line** and **Auto-explain** work with recognized text. Quotes from the scan are labeled **OCR** in exports.
+
+![OpenThai OCR with controls for one page, a selected area or all scanned pages](docs/ocr.png)
+
+**Where the text goes.** This optional Pro tool runs [OpenThai 2.2 OCR Text](https://openthai.ai/en/openthai2p2-ocr) in a browser worker using the bundled models and WebAssembly. It requires no account, subscription, API key or GPU. Recognition keeps images and text on this device. If you enable AI explanations, the usual provider settings apply to the highlighted passage.
+
+**When you return.** Recognized text lasts until you close the paper unless you check **Remember recognized text in this browser**. You can also save or forget one page’s text in **Review text**. Reopening the same file restores saved text and corrections. **OCR options → Clear OCR** removes all recognized text and corrections for that paper while keeping the PDF, highlights, explanations and bookmarks. The full OCR text is excluded from notebook backups. The annotated PDF adds comments and bookmarks and leaves the original page images intact.
+
+**Check the scan.** Clear, upright, printed Thai and English work best. Small print, handwriting, tilted pages, equations and complex tables can be misread or skipped. Drag a tighter box around small text and compare names, numbers and citations with the image.
 
 ## Choose a reading guide
 
@@ -51,7 +83,7 @@ Open **Reading guide** (the compass icon). Choose a goal and how much time you h
 - Section shortcuts use common English and Thai headings detected in your browser. Use **Search the paper** or navigate manually if a heading is missing. Check the target page, especially for unusual layouts or tables of contents.
 - Choose **Attach to this step** under a selected passage or pick a saved highlight in the guide. Click attached evidence to return to the source. Unlinking it keeps the original highlight. On a phone, tap the current step above the PDF to reopen the guide.
 - Switch guides or press the pause icon to keep reading freely. Each guide remembers its own step, reflections and linked evidence for that PDF. The **Library** search also finds screening decisions and reflections.
-- In **Line by line**, moving the marker never creates a saved highlight or calls AI. **Highlight line** and dragging to highlight use the usual **Auto-explain** setting. On a phone, the current line also appears in [a larger reading strip](docs/line-phone.png). The guide saves the page and line number. Scanned pages need OCR, and reading order can vary for columns, tables and equations.
+- In **Line by line**, moving the marker never creates a saved highlight or calls AI. **Highlight line** and dragging to highlight use the usual **Auto-explain** setting. On a phone, the current line also appears in [a larger reading strip](docs/line-phone.png). The guide saves the page and line number. Choose **Recognize text** for scanned pages. Reading order can vary for columns, tables and equations.
 - Recommendations, heading detection and reflection prompts run locally. Your own answers and screening decisions stay out of AI requests.
 
 The three-pass guide adapts S. Keshav’s [How to Read a Paper](https://svr-sk818-web.cl.cam.ac.uk/keshav/papers/07/paper-reading.pdf). The goal and evidence prompts also draw on [Ten simple rules for reading a scientific paper](https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1008032). The prompts and time estimates are specific to ResearchPal.
@@ -59,9 +91,13 @@ The three-pass guide adapts S. Keshav’s [How to Read a Paper](https://svr-sk81
 ## Come back to a paper
 
 - Click the bookmark icon in the reader toolbar or press **B** to save the current page. Open **Bookmarks** to jump to a page, give it a label or remove it. Bookmarked pages are marked in the thumbnail strip.
-- Open **Library** to see recent papers, last page and saved item counts. Search across paper names, passages, personal notes, answers, questions and bookmark labels. The sample paper stays separate.
-- By default the browser remembers your notes and position. Reopen the same PDF using **Choose PDF**, **Open PDF** or drag and drop. Renaming the PDF is fine. ResearchPal matches the file contents and checks the selected file when you resume a particular library entry.
-- For one-click access, choose **Library → Keep PDF in this browser** on an open paper. The last paper will reopen automatically if its copy is available. Use **Resume** to switch to another saved copy. **Remove PDF copy** keeps the notebook. **Remove from library** asks before deleting that paper's local copy and notes. Your original file stays on disk.
+- Open [**Library**](docs/library.png) and select a paper by its name, page details or progress bar. ResearchPal reopens the last paper at startup and checks the file contents before restoring your notebook.
+- [**Linked PDF**](docs/linked-paper.png) opens the original on your device. In browsers with [file picker support](https://developer.mozilla.org/en-US/docs/Web/API/Window/showOpenFilePicker), **Open PDF** remembers a read-only link. Dropping a file works too when the browser supplies a link. For older **Notes only** entries, choose the original once to make this connection.
+- If the browser needs permission again, select [**Resume**](docs/permission.png) and allow read access. Choose [**Allow on every visit**](https://developer.chrome.com/blog/persistent-permissions-for-the-file-system-access-api) if offered and you want to skip future prompts. **Choose PDF instead** lets you select the file yourself.
+- Search the Library for paper names, passages, personal notes, answers, questions and bookmark labels. The two practice papers stay separate.
+- If the original moved, was deleted or changed, selecting the paper asks you to locate it. At startup [**Continue reading**](docs/resume.png) shows your saved page and a **Choose PDF** button. A renamed matching original repairs the link. To read a different revision, choose **Open another PDF** to start a separate notebook.
+- **PDF saved** opens a separate browser copy even if the original moves or the browser cannot remember links. To save one, check **Keep PDF in this browser as a separate copy** when resuming or choose **Library → Keep PDF in this browser** while reading.
+- **Forget file link** and **Remove PDF copy** work independently and keep your notebook. **Remove from library** asks before deleting the link, saved copy, OCR text and notes. Your original file stays on disk.
 - Returning to a highlight restores the previous answer and follow-ups without another provider request. You only need a key for new requests.
 
 ## Export and restore
@@ -98,12 +134,14 @@ With Thai selected, ResearchPal gives ThaiLLM instructions in Thai even when you
 
 ## Privacy and scope
 
+- Read aloud sends text to an on-device voice through the browser. ResearchPal stores only the voice choice and playback speed as speech preferences. It does not record audio or send text to a speech provider.
 - The browser renders the PDF locally. The app does not upload PDF bytes, the filename, other pages or your whole notebook. A request includes the selected text, the optional current question, model and language preferences. Each question uses the selected passage independently.
 - The key travels through the local server in a request header and is forwarded over HTTPS to the chosen provider. It is never written by the app to the notes, browser storage, project files or server logs. **Forget key**, closing the tab or reloading clears it. Switch providers to enter a different key.
 - The provider can process submitted text according to its own policy. For confidential work, check permission to share excerpts. Use manual mode or leave the key unset if you need to read offline.
-- The library uses IndexedDB for notebooks and optional PDF copies. Local storage holds preferences, reading positions, the last paper identifier and a temporary record of pending changes until a write completes. Existing highlights from the earlier local-storage format migrate when you open the same PDF. No SQLite installation is needed.
+- The browser keeps file links locally, separate from notebook exports. ResearchPal requests read access only to files you choose. A short-lived browser worker can hold the active file link across a refresh, or temporarily hold the selected file when linking is unavailable. The tab’s history entry stores the paper identifier and a random reference to that worker.
+- The library uses IndexedDB for notebooks, file links, optional PDF copies and any OCR text you choose to remember. Local storage holds preferences, reading positions, the last paper identifier and a temporary record of pending changes until a write completes. Existing highlights from the earlier local-storage format migrate when you open the same PDF. No SQLite installation is needed.
 - Data is stored unencrypted in the current browser profile for this local address, including the port. Each PDF is identified by a SHA-256 digest of its contents. Clearing site data, private browsing and browser storage limits can remove saved work. Download backups regularly and before changing browser, port or computer.
-- Highlights are overlays. The original file stays unchanged. The app supports unlocked PDFs up to 120 MB with selectable text. Image-only pages require OCR first. Select up to 6,000 characters on a single page. Unusual text order, equations and multi-column layouts can affect extraction. Check the quoted passage against the original.
+- Highlights are overlays. The original file stays unchanged. The app supports unlocked PDFs up to 120 MB. For image-only pages, use the built-in **Recognize text** tool. Select up to 6,000 characters on a single page. Unusual text order, equations and multi-column layouts can affect extraction. Check the quoted passage against the original.
 - An explanation is a reading aid. Verify it against the source. The app has no access to unselected context or cited papers.
 - Keep the server bound to loopback. This build is for one person on a trusted computer. Public hosting would require a separate authentication, transport and credential design.
 
@@ -113,12 +151,14 @@ With Thai selected, ResearchPal gives ThaiLLM instructions in Thai even when you
 
 | Path | Responsibility |
 | --- | --- |
-| `src/reader/` | PDF.js rendering, selections, search, guide templates, section and line recognition, library, bookmarks, backups and PDF export |
+| `src/reader/` | PDF.js rendering, selections, search, on-device speech, guide templates, section and line recognition, library, bookmarks, backups and PDF export |
+| `src/ocr/` | Browser worker, OpenThai detection and decoding, region selection, progress, corrections and optional local persistence |
 | `src/components/` | Reader header, guide chooser and prompts, library, assistant, notebook, language selection and key entry |
 | `src/shared/contracts.ts` | Shared TypeScript request types, validation, providers and model defaults |
 | `server/api.ts` | Origin checks, bounded JSON input, authorization and safe API errors |
 | `server/providers.ts` | Explanation instructions, provider adapters, timeout and plain-text response parsing |
 | `scripts/sample.ts` | Reproducible four-page sample PDF and removable annotations |
+| `scripts/scan.ts` | Image-only practice PDF with two pages of printed Thai and English |
 | `tests/` | Vitest, loopback HTTP tests and Playwright browser journeys |
 
 ```sh
@@ -126,8 +166,10 @@ npx playwright install chromium --only-shell
 npm run check
 ```
 
-The check runs unit and HTTP tests with coverage, TypeScript checking, the production build and browser tests. Playwright uses isolated local ports 4187 and 4188. A test-only preload replaces outbound provider calls. Tests use synthetic keys and never need provider credits. Unit coverage thresholds apply to the API, adapters, shared contracts, annotation logic and persistence. Browser flows are verified separately.
+The check runs unit and HTTP tests with coverage, TypeScript checking, the production build and browser tests. Playwright uses isolated local ports 4187 and 4188. Vitest checks the bundled model files against their checksums. Playwright drops generated PDFs from disk, tests moved and replaced files, and verifies a restart in an isolated browser profile. Tests simulate the native picker and permission choices using real browser file handles. Playwright also runs the real OCR models, selects text from the sample and exercises corrections, saved text, search and guides. The speech tests use a simulated speech device to exercise playback, local voice selection, missing voices and cancellation without playing audio. A test-only preload replaces outbound provider calls. Tests use synthetic keys and never need provider credits. Unit coverage thresholds apply to the API, adapters, shared contracts, annotation logic and persistence. Browser flows are verified separately.
 
 Use `npm run sample` to regenerate the sample. It is an original teaching brief based on [Cepeda et al. (2006)](https://pubmed.ncbi.nlm.nih.gov/16719566/) and [Cepeda et al. (2008)](https://pubmed.ncbi.nlm.nih.gov/19076480/). The graph is illustrative. Its plotted values are hypothetical.
 
-See [third-party notices](docs/THIRD_PARTY.md) for bundled software and font licenses.
+The scanned practice paper is included. To regenerate it, use `npm run sample:scan` with Playwright Chromium and fonts that support Thai. The reference sample uses Tahoma, Arial and Georgia. Its study and results are fictional.
+
+See [third-party notices](docs/THIRD_PARTY.md) for bundled software, model and font licenses.

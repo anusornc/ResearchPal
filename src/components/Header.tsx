@@ -1,22 +1,28 @@
 import { usePopup } from './usePopup.ts'
-import { BookOpen, ChevronDown, Compass, Download, FileText, FolderOpen, LibraryBig, Settings2, Upload } from 'lucide-react'
-import { download, type Paper } from '../reader/pdf.ts'
+import { BookOpen, ChevronDown, Compass, Download, FileText, FolderOpen, LibraryBig, ScanText, Settings2, Upload } from 'lucide-react'
+import { download, type Paper, type Sample } from '../reader/pdf.ts'
 
 interface HeaderProps {
   paper: Paper
   connected: boolean
   showGuides: () => void
+  showOcr: () => void
+  scanning: boolean
   showLibrary: () => void
   importBackup: () => void
   choose: () => void
-  sample: () => void
+  sample: (name: Sample) => void
   configure: () => void
 }
 
-export function Header({ paper, connected, choose, sample, configure, showLibrary, showGuides, importBackup }: HeaderProps) {
+export function Brand() {
+  return <div className="brand"><img src="/mark.svg" alt="" width={34} height={34}/><span>ResearchPal</span></div>
+}
+
+export function Header({ paper, connected, choose, sample, configure, showLibrary, showGuides, showOcr, scanning, importBackup }: HeaderProps) {
   const { open, setOpen, menu } = usePopup()
   return <header className="topbar">
-    <div className="brand"><img src="/mark.svg" alt="" width={34} height={34}/><span>ResearchPal</span></div>
+    <Brand/>
     <span className="divider"/>
     <div ref={menu} className="paper-title">
       <button onClick={() => setOpen(!open)} title={paper.name} aria-label={'Document menu, ' + paper.name} aria-expanded={open}>
@@ -24,9 +30,11 @@ export function Header({ paper, connected, choose, sample, configure, showLibrar
       </button>
       {open && <div className="popup paper-options">
         <button onClick={() => { setOpen(false); choose() }}><FolderOpen/>Open another PDF</button>
+        <button disabled={scanning} onClick={() => { setOpen(false); showOcr() }}><ScanText/>Recognize text (OCR)<span className="pro-badge">Pro</span></button>
         <button onClick={() => { setOpen(false); download(paper.blob, paper.name) }}><Download/>Download original PDF</button>
         <button onClick={() => { setOpen(false); importBackup() }}><Upload/>Import backup</button>
-        {!paper.sample && <button onClick={() => { setOpen(false); sample() }}><BookOpen/>Open sample paper</button>}
+        {paper.sample !== 'paper' && <button onClick={() => { setOpen(false); sample('paper') }}><BookOpen/>Open sample paper</button>}
+        {paper.sample !== 'scan' && <button onClick={() => { setOpen(false); sample('scan') }}><ScanText/>Open scanned sample</button>}
       </div>}
     </div>
     <div className="header-actions">

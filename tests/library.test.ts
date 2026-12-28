@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto'
+import { openDB } from 'idb'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { Library, initialEntry, journalChanges, type PaperInfo } from '../src/reader/library.ts'
 import { noteSchema } from '../src/reader/annotations.ts'
@@ -6,7 +7,7 @@ import { chooseGuide, updateGuide } from '../src/reader/guides.ts'
 import examples from '../src/reader/sample.json'
 import { getLastPaper, readPosition, savePosition, selectPaper, saveNotes, defaultPosition } from '../src/reader/storage.ts'
 
-const sample: PaperInfo = { hash: 'sample', name: 'Sample.pdf', pages: 4, sample: true }
+const sample: PaperInfo = { hash: 'sample', name: 'Sample.pdf', pages: 4, sample: 'paper' }
 const paper: PaperInfo = { hash: 'a', name: 'Methods.pdf', pages: 6, sample: false }
 const notes = noteSchema.array().parse(examples)
 const store = new Map<string, string>()
@@ -134,4 +135,78 @@ it('replays an interrupted write once and keeps only changed fields in temporary
   expect(store.size).toBe(0)
   const disk = await db.entry('a')
   expect(disk).toEqual(recovered)
+})
+
+it('adds OCR storage to a version 1 library without replacing a notebook or saved copy', async () => {
+  const name = crypto.randomUUID()
+  const original = await openDB(name, 1, {
+    upgrade(db) {
+      const entries = db.createObjectStore('papers', { keyPath: 'hash' })
+      entries.createIndex('opened', 'openedAt')
+      db.createObjectStore('files')
+    },
+  })
+  const entry = { ...initialEntry(paper), notes, kept: true, bookmarks: [{ page: 2, label: 'Results' }] }
+  await original.put('papers', entry)
+  await original.put('files', new Blob(['saved PDF']), paper.hash)
+  original.close()
+  const updated = new Library(name)
+  const opened = await updated.visit(paper)
+  expect(opened).toEqual({ ...entry, openedAt: expect.any(Number) })
+  const lines = [{ x: .1, y: .2, w: .5, h: .02, text: 'Methods', confidence: .9 }]
+  await updated.saveOcr(paper.hash, 2, lines)
+  expect((await updated.ocr(paper.hash)).get(2)).toEqual(lines)
+  expect((await updated.recent())[0]).toEqual(opened)
+  expect(await (await updated.file(paper.hash))?.text()).toBe('saved PDF')
+})
+
+it('keeps opt-in OCR per paper and page, separate from the notebook and original PDF', async () => {
+  const saved = await db.visit(paper)
+  const line = { x: .1, y: .2, w: .65, h: .04, text: 'บทคัดย่อ', confidence: .97 }
+  await db.saveOcr('a', 2, [line])
+  await db.saveOcr('a', 4, [{ ...line, text: 'Discussion' }])
+  expect((await db.ocr('a')).get(2)).toEqual([line])
+  expect((await db.ocr('other')).size).toBe(0)
+  expect(await db.file('a')).toBeUndefined()
+  expect(await db.entry('a')).toEqual(saved)
+  await db.saveOcr('a', 4, null)
+  expect([...(await db.ocr('a')).keys()]).toEqual([2])
+  await db.clearOcr('a')
+  expect((await db.ocr('a')).size).toBe(0)
+  await db.saveOcr('a', 3, [line])
+  await db.remove('a')
+  expect((await db.ocr('a')).size).toBe(0)
+  await expect(db.saveOcr('a', 2, [line])).rejects.toThrow()
+})
+
+it('links an existing version 2 paper without changing the notebook or keeping a PDF copy', async () => {
+  const name = crypto.randomUUID()
+  const original = await openDB(name, 2, {
+    upgrade(connection) {
+      const papers = connection.createObjectStore('papers', { keyPath: 'hash' })
+      papers.createIndex('opened', 'openedAt')
+      connection.createObjectStore('files')
+      connection.createObjectStore('ocr')
+    },
+  })
+  const entry = { ...initialEntry(paper), notes, bookmarks: [{ page: 2, label: 'Results' }] }
+  await original.put('papers', entry)
+  original.close()
+  const updated = new Library(name)
+  // fake-indexeddb uses a cloneable stand-in. Browser tests use a real disk handle.
+  const handle = { kind: 'file', name: paper.name } as FileSystemFileHandle
+  expect(await updated.original('a')).toBeUndefined()
+  await updated.link('a', handle)
+  expect(await updated.file('a')).toBeUndefined()
+  expect(await updated.original('a')).toEqual(handle)
+  expect(await updated.entry('a')).toEqual({ ...entry, linked: true })
+  await updated.save('a', entry, { ...entry, active: notes[0]!.id })
+  expect((await updated.recent())[0]?.linked).toBe(true)
+  await updated.link('a', null)
+  expect(await updated.original('a')).toBeUndefined()
+  expect((await updated.entry('a'))?.notes).toEqual(notes)
+  await updated.link('a', handle)
+  await updated.remove('a')
+  expect(await updated.original('a')).toBeUndefined()
+  await expect(updated.link('a', handle)).rejects.toThrow('removed')
 })

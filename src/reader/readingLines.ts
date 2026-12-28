@@ -1,13 +1,14 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { cleanText } from './annotations.ts'
 import type { Section } from './guides.ts'
+import type { OcrLine, OcrPages } from '../ocr/model.ts'
 
 interface TextRun {
   text: string, x: number, y: number, width: number, height: number, end: boolean
 }
 export interface ReadingLine {
   text: string, x: number, y: number, width: number, height: number,
-  first: number, last: number, end: number
+  first: number, last: number, end: number, ocr?: boolean
 }
 
 // Keep the original PDF.js indices so a focus marker can use the rendered text
@@ -39,13 +40,13 @@ export function groupLines(runs: TextRun[]) {
   return lines
 }
 
-function readingOrder(lines: ReadingLine[], width: number) {
+function readingOrder<T extends { x: number, y: number, width: number }>(lines: T[], width: number) {
   const middle = width / 2
-  const across = (line: ReadingLine) => line.x < middle - 4 && line.x + line.width > middle + 4
-  const right = (line: ReadingLine) => line.x >= middle - 4
+  const across = (line: T) => line.x < middle - 4 && line.x + line.width > middle + 4
+  const right = (line: T) => line.x >= middle - 4
   const sorted = [...lines].sort((a, b) => Math.round(a.y) - Math.round(b.y) || a.x - b.x)
-  const result: ReadingLine[] = []
-  let block: ReadingLine[] = []
+  const result: T[] = []
+  let block: T[] = []
   function flush() {
     const leftColumn = block.filter(line => !right(line))
     const rightColumn = block.filter(right)
@@ -61,7 +62,13 @@ function readingOrder(lines: ReadingLine[], width: number) {
   return result
 }
 
-export async function pageLines(pdf: PDFDocumentProxy, page: number) {
+export function orderRecognized(lines: OcrLine[]) {
+  return readingOrder(lines.map(line => ({
+    line, x: line.x * 1000, y: (line.y + line.h / 2) * 250, width: line.w * 1000,
+  })), 1000).map(item => item.line)
+}
+
+export async function pageLines(pdf: PDFDocumentProxy, page: number, recognized?: OcrLine[]) {
   const docPage = await pdf.getPage(page)
   const view = docPage.getViewport({ scale: 1 })
   const { items } = await docPage.getTextContent()
@@ -71,8 +78,16 @@ export async function pageLines(pdf: PDFDocumentProxy, page: number) {
     const [x, y] = view.convertToViewportPoint(item.transform[4], item.transform[5])
     runs.push({ text: item.str, x: x!, y: y!, width: item.width * view.userUnit, height: item.height * view.userUnit, end: item.hasEOL })
   }
-  return readingOrder(groupLines(runs), view.width).map(line => ({
-    ...line, page, start: 0, fraction: Math.min(1, Math.max(0, (line.y - line.height) / view.height)),
+  const lines = groupLines(runs)
+  recognized?.forEach(({ text, x, y, w, h }, index) => {
+    const run = runs.length + index
+    lines.push({
+      text, x: x * view.width, y: (y + h) * view.height, width: w * view.width, height: h * view.height,
+      first: run, last: run, end: text.length, ocr: true,
+    })
+  })
+  return readingOrder(lines, view.width).map((line, index) => ({
+    ...line, page, index, start: 0, fraction: Math.min(1, Math.max(0, (line.y - line.height) / view.height)),
   }))
 }
 
@@ -98,11 +113,11 @@ export function detectSection(text: string): Section | undefined {
 export type SectionSpot = { page: number, fraction: number }
 export type SectionMap = Partial<Record<Section, SectionSpot[]>>
 
-export async function locateSections(pdf: PDFDocumentProxy, signal: AbortSignal, report: (found: SectionMap) => void) {
+export async function locateSections(pdf: PDFDocumentProxy, signal: AbortSignal, report: (found: SectionMap) => void, ocr?: OcrPages) {
   const found: SectionMap = {}
   for (let page = 1; page <= pdf.numPages; page++) {
     if (signal.aborted) return
-    const lines = await pageLines(pdf, page).catch(() => [])
+    const lines = await pageLines(pdf, page, ocr?.get(page)).catch(() => [])
     if (signal.aborted) return
     let changed = false
     for (const line of lines) {

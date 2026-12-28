@@ -8,5 +8,7 @@ import './components/notebook.css'
 import './components/library.css'
 import './responsive.css'
 import './components/guides.css'
+import './ocr/ocr.css'
+import './reader/speech.css'
 
 createRoot(document.getElementById('root')!).render(<App />)

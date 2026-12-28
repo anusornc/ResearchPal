@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-for (const [width, height] of [[1440, 960], [1280, 800], [1024, 740], [890, 768], [768, 1024], [390, 844], [320, 640]] as const) {
+for (const [width, height] of [[1440, 960], [1280, 800], [1024, 740], [890, 768], [768, 1024], [726, 960], [390, 844], [320, 640]] as const) {
   test('reader controls fit at ' + width + 'px', async ({ page }, testInfo) => {
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))

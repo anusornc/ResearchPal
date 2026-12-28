@@ -3,14 +3,17 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
+  // Discover the worker dependency before a reader opens a local PDF. A late
+  // re-optimization in development would reload the tab during the first scan.
+  optimizeDeps: { include: ['onnxruntime-web/wasm'] },
   server: { watch: { ignored: ['**/coverage/**', '**/test-results/**', '**/tmp/**', '**/output/**'] } },
   build: { target: 'es2023' },
   test: {
     include: ['tests/**/*.test.ts'],
     coverage: {
       provider: 'v8',
-      include: ['server/api.ts', 'server/providers.ts', 'src/shared/*.ts',
-        'src/reader/{annotations,annotatedPdf,storage,library,notebook,guides,readingLines}.ts'],
+      include: ['src/ocr/model.ts', 'server/api.ts', 'server/providers.ts', 'src/shared/*.ts',
+        'src/reader/{annotations,annotatedPdf,storage,library,notebook,guides,readingLines,speech}.ts'],
       thresholds: { statements: 80, lines: 80, functions: 80, branches: 80 },
       reporter: ['text', 'html'],
     },

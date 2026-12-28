@@ -16,6 +16,7 @@ export function selectedPassage(root: HTMLElement): Passage | string | null {
   // Browser ranges include duplicate boxes for fully selected parent spans.
   // Measure leaf text nodes so each glyph is painted once, even for wrapped lines.
   const boxes: DOMRect[] = []
+  let ocr = false
   for (const span of layer.querySelectorAll('span:not(.markedContent)')) {
     const node = span.firstChild
     if (!node || node.nodeType !== Node.TEXT_NODE || !range.intersectsNode(node)) continue
@@ -23,10 +24,13 @@ export function selectedPassage(root: HTMLElement): Passage | string | null {
     part.selectNodeContents(node)
     if (node === range.startContainer) part.setStart(node, range.startOffset)
     if (node === range.endContainer) part.setEnd(node, range.endOffset)
-    if (!part.collapsed) boxes.push(...part.getClientRects())
+    if (!part.collapsed) {
+      boxes.push(...part.getClientRects())
+      if (span.hasAttribute('data-ocr')) ocr = true
+    }
   }
   const rects = normalizeRects(boxes, page.getBoundingClientRect())
-  return rects.length ? { page: Number(page.dataset.page), text, rects } : null
+  return rects.length ? { page: Number(page.dataset.page), text, rects, ...(ocr && { ocr }) } : null
 }
 
 export function noteAt(page: HTMLElement, notes: Note[], x: number, y: number) {

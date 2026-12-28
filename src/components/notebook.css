@@ -49,7 +49,3 @@
 .thumbnail { position: relative; }
 .thumb-bookmark { position: absolute; color: var(--green); top: -3px; right: 5px; filter: drop-shadow(0 1px 1px #15362c22); }
 .notice { flex: none; padding: 9px 16px; display: flex; justify-content: center; align-items: center; gap: 10px; font-size: 13px; background: #fff5dd; color: #734d17; }
-.resume-notice { color: #315447; background: #e7f5ef; border-bottom: 1px solid #d1e8dc; padding: 4px 12px; }
-.resume-notice span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.resume-notice .text-button { flex: none; font-size: 13px; }
-.resume-notice strong { font-weight: 620; }

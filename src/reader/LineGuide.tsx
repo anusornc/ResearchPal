@@ -4,40 +4,42 @@ import { IconButton } from '../components/Controls.tsx'
 import type { Paper } from './pdf.ts'
 import type { LineCursor } from './guides.ts'
 import { pageLines } from './readingLines.ts'
+import type { OcrLine, OcrPages } from '../ocr/model.ts'
 
 type Lines = Awaited<ReturnType<typeof pageLines>>
-type PageLines = { page: number, lines: Lines }
+type PageLines = { page: number, lines: Lines, recognized?: OcrLine[] }
 
-export function useLineGuide(paper: Paper, cursor: LineCursor | undefined, move: (cursor: LineCursor) => void) {
+export function useLineGuide(paper: Paper, cursor: LineCursor | undefined, move: (cursor: LineCursor) => void, ocr: OcrPages) {
   const [result, setResult] = useState<PageLines>()
   const request = useRef(0)
   const page = cursor?.page
-  const lines = page && result?.page === page ? result.lines : undefined
+  const recognized = page ? ocr.get(page) : undefined
+  const lines = page && result?.page === page && result.recognized === recognized ? result.lines : undefined
   const index = cursor ? Math.min(cursor.index, Math.max(0, (lines?.length ?? 1) - 1)) : 0
   const line = lines?.[index]
 
   useEffect(() => {
     if (page && !lines) {
       const id = ++request.current
-      void pageLines(paper.pdf, page).catch(() => []).then(items => {
-        if (request.current === id) setResult({ page, lines: items })
+      void pageLines(paper.pdf, page, recognized).catch(() => []).then(items => {
+        if (request.current === id) setResult({ page, lines: items, recognized })
       })
     }
     return () => { request.current++ }
-  }, [paper, page, lines])
+  }, [paper, page, lines, recognized])
   useEffect(() => {
     if (cursor && lines && cursor.index !== index) move({ page: cursor.page, index })
   }, [cursor, lines, index, move])
 
-  // Only keep the current page's runs in memory. Persist two numbers, never the
-  // text of a line, unless the reader deliberately highlights it.
+  // The reading guide stores just a page and a line number in the notebook.
   async function navigate(target: number, locate: (items: Lines) => number) {
     if (!cursor || target < 1 || target > paper.pdf.numPages) return
     const id = ++request.current
-    const items = target === page && lines ? lines : await pageLines(paper.pdf, target).catch(() => [])
+    const nextText = ocr.get(target)
+    const items = target === page && lines ? lines : await pageLines(paper.pdf, target, nextText).catch(() => [])
     if (request.current !== id) return
     const next = Math.max(0, locate(items))
-    setResult({ page: target, lines: items })
+    setResult({ page: target, lines: items, recognized: nextText })
     move({ page: target, index: next })
   }
 

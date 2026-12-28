@@ -1,19 +1,23 @@
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 
+export type Sample = 'paper' | 'scan'
+
 export interface Paper {
   name: string
   hash: string
-  sample: boolean
+  sample: Sample | false
   blob: Blob
   pdf: PDFDocumentProxy
   task: PDFDocumentLoadingTask
   size: { width: number, height: number }
 }
 
-export async function openPaper(file: File | undefined, signal: AbortSignal, expectedHash?: string): Promise<Paper> {
+export async function openPaper(file: File | undefined, signal: AbortSignal, expectedHash?: string, sample: Sample = 'paper'): Promise<Paper> {
   if (file && file.size > 120 * 1024 * 1024) throw new Error('Choose a PDF smaller than 120 MB.')
-  const blob: Blob = file ?? await (await fetch('/spacing-effect.pdf', { signal })).blob()
+  const path = sample === 'scan' ? '/scanned-reading.pdf' : '/spacing-effect.pdf'
+  const name = file?.name ?? (sample === 'scan' ? 'Reading a small study.pdf' : 'The Spacing Effect in Human Memory.pdf')
+  const blob: Blob = file ?? await (await fetch(path, { signal })).blob()
   const data = await blob.arrayBuffer()
   const signature = new TextDecoder().decode(data.slice(0, 1024))
   if (!signature.includes('%PDF-')) throw new Error('This file is not a readable PDF. Choose another file.')
@@ -34,7 +38,7 @@ export async function openPaper(file: File | undefined, signal: AbortSignal, exp
     const pdf = await task.promise
     const page = await pdf.getPage(1)
     const { width, height } = page.getViewport({ scale: 1 })
-    return { name: file?.name ?? 'The Spacing Effect in Human Memory.pdf', sample: !file, hash, blob, pdf, task, size: { width, height } }
+    return { name, sample: file ? false : sample, hash, blob, pdf, task, size: { width, height } }
   } catch (error) {
     if (!signal.aborted) destroy()
     if (error instanceof Error && error.name === 'PasswordException') {

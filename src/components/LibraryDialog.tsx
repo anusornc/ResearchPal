@@ -1,73 +1,86 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  Bookmark, Check, Compass, Download, FileJson, FileText, FolderOpen, HardDrive, Highlighter,
-  LibraryBig, LoaderCircle, Search, Trash2, X,
+  Bookmark, Check, ChevronRight, Compass, Download, FileJson, FileText, FolderOpen, HardDrive, Highlighter,
+  LibraryBig, Link2, LoaderCircle, Search, Trash2, Unlink, X,
 } from 'lucide-react'
 import { library, type LibraryEntry } from '../reader/library.ts'
 import { guideFor, screeningDecision } from '../reader/guides.ts'
 import { findInPaper, type Notebook } from '../reader/notebook.ts'
 import { exportBackup, exportMarkdown } from '../reader/exports.ts'
 import { readPosition } from '../reader/storage.ts'
+import { rememberTab } from '../reader/tabFile.ts'
+import { canLinkPdf } from '../reader/fileAccess.ts'
 import type { Paper } from '../reader/pdf.ts'
 import { IconButton } from './Controls.tsx'
 
+export type ChoosePaper = (entry?: LibraryEntry, action?: 'resume' | 'locate') => void
+
 interface LibraryProps {
-  paper: Paper
-  notebook: Notebook
+  paper?: Paper
+  notebook?: Notebook
   close: () => void
-  choose: (hash?: string) => void
-  resume: (file: File, hash: string) => void
+  choose: ChoosePaper
   removed: (hash: string) => void
 }
 
-function PaperRow({ entry, current, open, remove, keep, busy }: {
-  entry: LibraryEntry, current: boolean, open: () => void, remove: () => void, keep: () => void, busy: boolean
+function PaperRow({ entry, current, open, remove, keep, unlink, busy }: {
+  entry: LibraryEntry, current: boolean, open: () => void, remove: () => void, keep: () => void,
+  unlink: () => void, busy: boolean
 }) {
   const [confirm, setConfirm] = useState(false)
-  const { hash, name, pages, notes, bookmarks, kept } = entry
+  const { hash, name, pages, notes, bookmarks, kept, linked } = entry
   const { page } = readPosition(hash, pages)
   const plan = entry.reading?.plans.find(p => p.id === entry.reading?.active)
   const decision = screeningDecision(entry.reading)
   const date = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+  const action = current ? 'Return to' : kept ? 'Open saved copy of' : linked ? 'Resume linked PDF' : 'Locate original for'
   return <article className="library-entry" aria-label={name}>
-    <div className="entry-title">
-      <div className="entry-icon"><FileText size={21}/></div>
-      <div>
-        <h3>{name}</h3>
-        <span>{current ? 'Reading now' : date.format(entry.openedAt)}</span>
-        {kept && <span className="copy-label"><Check size={12}/>PDF saved</span>}
-        {decision && <span className="screening-label" data-decision={decision}>{decision}</span>}
-      </div>
-    </div>
-    <div className="entry-stats">
-      <span>Page {page} of {pages}</span>
-      <span><Highlighter/>{notes.length} highlight{notes.length === 1 ? '' : 's'}</span>
-      <span><Bookmark/>{bookmarks.length} bookmark{bookmarks.length === 1 ? '' : 's'}</span>
-      {plan && <span><Compass/>{guideFor(plan.id).title} · {plan.finished ? 'Complete' : plan.line ?
-        'Line ' + (plan.line.index + 1) : 'Step ' + (plan.step + 1)}</span>}
-    </div>
-    <div className="progress"><span style={{ width: 100 * page / pages + '%' }}/></div>
+    <button type="button" className="entry-open" disabled={busy || confirm} onClick={open}
+      aria-label={action + ' ' + name + ', page ' + page}>
+      <span className="entry-title">
+        <span className="entry-icon"><FileText size={21}/></span>
+        <span className="entry-name">
+          <strong>{name}</strong>
+          <span>{current ? 'Reading now' : date.format(entry.openedAt)}</span>
+          {!current && !kept && !linked && <span className="notes-only">Notes only</span>}
+          {linked && <span className="copy-label"><Link2 size={13}/>Linked PDF</span>}
+          {kept && <span className="copy-label"><Check size={12}/>PDF saved</span>}
+          {decision && <span className="screening-label" data-decision={decision}>{decision}</span>}
+        </span>
+        <ChevronRight className="entry-arrow" size={18}/>
+      </span>
+      <span className="entry-stats">
+        <span>Page {page} of {pages}</span>
+        <span><Highlighter/>{notes.length} highlight{notes.length === 1 ? '' : 's'}</span>
+        <span><Bookmark/>{bookmarks.length} bookmark{bookmarks.length === 1 ? '' : 's'}</span>
+        {plan && <span><Compass/>{guideFor(plan.id).title} · {plan.finished ? 'Complete' : plan.line ?
+          'Line ' + (plan.line.index + 1) : 'Step ' + (plan.step + 1)}</span>}
+      </span>
+      <span className="progress"><span style={{ width: 100 * page / pages + '%' }}/></span>
+    </button>
     {confirm ? <div className="confirm-remove">
-      <p>Remove this paper, its saved copy, highlights, replies, bookmarks and reading guides from this browser? Your original PDF stays on disk.</p>
+      <p>Remove this paper, its file link, saved copy, OCR text, highlights, replies, bookmarks and reading guides from this browser? Your original PDF stays on disk.</p>
       <div>
         <button className="button secondary" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button>
         <button className="button danger" disabled={busy} onClick={remove}>Delete paper and notes</button>
       </div>
     </div> : <div className="entry-actions">
-      {current || kept ? <button className="text-button" disabled={busy} onClick={keep}>
+      {(current || kept) && <button className="text-button" disabled={busy} onClick={keep}
+        title={kept ? 'Remove the browser copy and keep your notes' : 'Save a separate copy that works even if the original moves'}>
         <HardDrive size={15}/>{kept ? 'Remove PDF copy' : 'Keep PDF in this browser'}
-      </button> : <span className="notes-only">Notes only</span>}
+      </button>}
       <div className="entry-buttons">
+        {linked && <IconButton label={'Forget file link for ' + name} disabled={busy} onClick={unlink}><Unlink/></IconButton>}
         <IconButton label={'Export Markdown for ' + name} disabled={busy} onClick={() => exportMarkdown(name, entry)}><Download/></IconButton>
         <IconButton label={'Download backup for ' + name} disabled={busy} onClick={() => exportBackup(entry, entry)}><FileJson/></IconButton>
         <IconButton label={'Remove from library, ' + name} disabled={busy} onClick={() => setConfirm(true)}><Trash2/></IconButton>
-        {!current && <button className="button secondary" disabled={busy} onClick={open}>{kept ? 'Resume' : 'Choose PDF'}</button>}
+        {!current && <button className="button secondary" disabled={busy} onClick={open}>{kept || linked ? 'Resume' : 'Choose PDF'}</button>}
       </div>
     </div>}
   </article>
 }
 
-export function LibraryDialog({ paper, notebook, close, choose, resume, removed }: LibraryProps) {
+export function LibraryDialog({ paper, notebook, close, choose, removed }: LibraryProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [entries, setEntries] = useState<LibraryEntry[] | null>(null)
   const [query, setQuery] = useState('')
@@ -90,16 +103,23 @@ export function LibraryDialog({ paper, notebook, close, choose, resume, removed 
     } finally { setBusy(false) }
   }
 
-  async function open(entry: LibraryEntry) {
-    const file = entry.kept && await library.file(entry.hash)
+  function open(entry: LibraryEntry) {
     close()
-    if (file) resume(new File([file], entry.name, { type: 'application/pdf' }), entry.hash)
-    else choose(entry.hash)
+    if (entry.hash !== paper?.hash) choose(entry)
+  }
+
+  async function unlink(entry: LibraryEntry) {
+    await library.link(entry.hash, null)
+    if (entry.hash === paper?.hash) rememberTab(entry.hash)
+    setEntries(await library.recent())
   }
 
   async function keep(entry: LibraryEntry) {
-    if (!entry.kept && entry.hash !== paper.hash) return
-    await library.keep(entry.hash, entry.kept ? null : paper.blob)
+    if (entry.kept) await library.keep(entry.hash, null)
+    else if (paper?.hash === entry.hash) await library.keep(entry.hash, paper.blob)
+    else return
+    // Saving or discarding a copy also releases the temporary file for this tab.
+    if (entry.hash === paper?.hash) rememberTab(entry.hash)
     setEntries(await library.recent())
   }
 
@@ -109,7 +129,7 @@ export function LibraryDialog({ paper, notebook, close, choose, resume, removed 
     removed(entry.hash)
   }
 
-  const results = entries?.map(entry => entry.hash === paper.hash ? { ...entry, ...notebook } : entry)
+  const results = entries?.map(entry => entry.hash === paper?.hash ? { ...entry, ...notebook } : entry)
     .filter(entry => findInPaper(entry, query))
 
   return <dialog ref={dialog} className="settings-dialog library-dialog" aria-labelledby="library-title"
@@ -120,7 +140,9 @@ export function LibraryDialog({ paper, notebook, close, choose, resume, removed 
         <h2 id="library-title">Library</h2>
         <IconButton label="Close library" onClick={close}><X/></IconButton>
       </div>
-      <p className="library-intro">Notes and reading positions are saved in this browser. Keep a PDF copy here to reopen it without choosing the file again.</p>
+      <p className="library-intro">{canLinkPdf()
+        ? 'Select a paper to resume. For “Notes only”, choose the original PDF once to link it for future visits.'
+        : 'Select a paper to resume. For “Notes only”, choose the original PDF from your device.'}</p>
       {!!entries?.length && <label className="search-box">
         <Search size={16}/><input type="search" autoComplete="off" aria-label="Search library" placeholder="Search papers, highlights, notes and bookmarks"
           value={query} onChange={e => setQuery(e.target.value)}/>
@@ -128,8 +150,9 @@ export function LibraryDialog({ paper, notebook, close, choose, resume, removed 
       {error && <p role="alert" className="field-error">{error}</p>}
       <div className="paper-list" aria-busy={busy || !entries}>
         {!entries && !error && <LoaderCircle className="spin" aria-label="Loading papers"/>}
-        {results?.map(entry => <PaperRow key={entry.hash} entry={entry} current={entry.hash === paper.hash}
-          busy={busy} open={() => void perform(() => open(entry))} remove={() => void perform(() => remove(entry))}
+        {results?.map(entry => <PaperRow key={entry.hash} entry={entry} current={entry.hash === paper?.hash}
+          busy={busy} open={() => open(entry)} remove={() => void perform(() => remove(entry))}
+          unlink={() => void perform(() => unlink(entry))}
           keep={() => void perform(() => keep(entry))}/>)}
         {results?.length === 0 && (entries?.length ? <p className="no-results">No papers match your search.</p> :
           <div className="empty-panel"><div><FileText size={25}/></div>

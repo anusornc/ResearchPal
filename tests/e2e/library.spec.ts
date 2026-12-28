@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
-import { configure, dragOver, localPaper } from './helpers.ts'
+import { configure, dragOver, localPaper, useFileInput } from './helpers.ts'
 
 const memo = 'ข้อจำกัดของงานวิจัย · compare with trial B'
 const label = 'Discussion — ประเด็นสำคัญ'
@@ -110,12 +110,14 @@ test('migrates highlights made before the library was installed and never reques
 })
 
 test('reopens notes by content, checks the requested file, and removes a paper only after confirmation', async ({ page }) => {
+  await useFileInput(page)
   const paper = await localPaper()
   await page.goto('/')
   await fileInput(page).setInputFiles(paper)
   await markPaper(page)
-  await page.reload()
-  await expect(page.getByRole('button', { name: /Document menu/ })).toHaveAccessibleName(/Spacing Effect/)
+  await page.goto('about:blank')
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Continue reading' })).toBeVisible()
   await library(page).click()
   await page.getByLabel('Search library').fill('trial B')
   await expect(page.getByRole('dialog')).toContainText('A private paper.pdf')
@@ -213,6 +215,7 @@ test('downloads an annotated PDF with Thai comments and named outline destinatio
 })
 
 test('the library opens a kept paper and can discard just the file while retaining its bookmarks', async ({ page }) => {
+  await useFileInput(page)
   const paper = await localPaper()
   await page.goto('/')
   await fileInput(page).setInputFiles(paper)
@@ -232,7 +235,8 @@ test('the library opens a kept paper and can discard just the file while retaini
   await page.getByRole('button', { name: 'Remove PDF copy' }).click()
   await expect(page.getByRole('button', { name: 'Keep PDF in this browser' })).toBeVisible()
   await page.reload()
-  await expect(page.getByText('Continue reading', { exact: false })).toContainText('A private paper')
+  await expect(page.getByRole('heading', { name: 'Continue reading' })).toBeVisible()
+  await expect(page.getByText(paper.name, { exact: true })).toBeVisible()
   const chooser = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: 'Choose PDF' }).click()
   await (await chooser).setFiles(paper)

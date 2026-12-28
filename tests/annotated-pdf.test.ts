@@ -28,6 +28,7 @@ it('exports real PDF comments with Unicode contents, page destinations and corre
   expect(edited.numPages).toBe(2)
   const marks = await (await edited.getPage(1)).getAnnotations()
   expect(marks).toHaveLength(1)
+  expect(marks[0].contentsObj.str).not.toContain('OCR text')
   expect(marks[0].subtype).toBe('Highlight')
   expect(marks[0].rect).toEqual([70, 490, 370, 650])
   for (const part of ['เปรียบเทียบ', 'A helpful answer', 'Fixture provider', 'Why?', 'Because', 'Another model']) {
@@ -37,12 +38,13 @@ it('exports real PDF comments with Unicode contents, page destinations and corre
   expect(outline?.[0]?.title).toBe('ภาคผนวก')
   expect(await edited.getPageIndex(outline![0]!.dest![0])).toBe(1)
   const twice = await annotatedPdf(output, edited, {
-    notes: [{ ...notebook.notes[0]!, page: 2 }], bookmarks: [{ page: 1, label: '' }],
+    notes: [{ ...notebook.notes[0]!, page: 2, ocr: true }], bookmarks: [{ page: 1, label: '' }],
   })
   const more = await getDocument({ data: await twice.arrayBuffer() }).promise
   expect((await more.getOutline())?.map(item => item.title)).toEqual(['ภาคผนวก', 'Page 1'])
   expect(await (await more.getPage(1)).getAnnotations()).toHaveLength(1)
   const rotated = await (await more.getPage(2)).getAnnotations()
+  expect(rotated[0].contentsObj.str).toContain('OCR text\nEvidence')
   expect(rotated[0].rect).toEqual([108, 82, 216, 574])
   await Promise.all([pdf, edited, more].map(doc => doc.loadingTask.destroy()))
 })

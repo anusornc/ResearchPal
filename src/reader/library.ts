@@ -1,18 +1,24 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { notebookSchema, type Identity, type Notebook } from './notebook.ts'
 import type { Progress } from './guides.ts'
+import type { Sample } from './pdf.ts'
+import type { OcrLine } from '../ocr/model.ts'
 import { clearPending, forgetPaper, readNotes, readPending, removeLegacyNotes, savePending } from './storage.ts'
 
-export interface PaperInfo extends Identity { sample: boolean }
-export interface LibraryEntry extends PaperInfo, Notebook { openedAt: number, kept: boolean }
+export interface PaperInfo extends Identity { sample: Sample | false }
+export interface LibraryEntry extends PaperInfo, Notebook { openedAt: number, kept: boolean, linked?: boolean }
 
 interface LibraryDB extends DBSchema {
   papers: { key: string, value: LibraryEntry, indexes: { opened: number } }
   files: { key: string, value: Blob }
+  links: { key: string, value: FileSystemFileHandle }
+  ocr: { key: [string, number], value: { page: number, lines: OcrLine[] } }
 }
 
+const ocrRange = (hash: string) => IDBKeyRange.bound([hash, 1], [hash, Number.MAX_SAFE_INTEGER])
+
 export function initialEntry({ hash, name, pages, sample }: PaperInfo): LibraryEntry {
-  const notes = readNotes(hash, sample)
+  const notes = readNotes(hash, sample === 'paper')
   return {
     hash, name, pages, sample, notes, bookmarks: [], kept: false, openedAt: Date.now(),
     active: (sample ? notes[0] : notes.at(-1))?.id,
@@ -87,17 +93,30 @@ export function journalChanges(hash: string, before: Notebook, after: Notebook) 
   return savePending(hash, changed(before, after), changed(after, before))
 }
 
-export class Library {
+export class Library extends EventTarget {
   private name: string
   private connection?: Promise<IDBPDatabase<LibraryDB>>
-  constructor(name: string) { this.name = name }
+  // Edge may expire a temporary grant when the last live handle is collected.
+  // Retain handles used by this tab, never their file bytes. Re-read IndexedDB
+  // for each open so moving or forgetting a link in another tab takes effect.
+  private readonly liveLinks = new Map<string, FileSystemFileHandle>()
+  constructor(name: string) { super(); this.name = name }
 
   private open() {
-    this.connection ??= openDB<LibraryDB>(this.name, 1, {
-      upgrade(db) {
-        const papers = db.createObjectStore('papers', { keyPath: 'hash' })
-        papers.createIndex('opened', 'openedAt')
-        db.createObjectStore('files')
+    this.connection ??= openDB<LibraryDB>(this.name, 3, {
+      upgrade(db, previous) {
+        if (previous < 1) {
+          const papers = db.createObjectStore('papers', { keyPath: 'hash' })
+          papers.createIndex('opened', 'openedAt')
+          db.createObjectStore('files')
+        }
+        if (previous < 2) db.createObjectStore('ocr')
+        if (previous < 3) db.createObjectStore('links')
+      },
+      blocked: () => { this.dispatchEvent(new Event('blocked')) },
+      blocking: () => {
+        void this.connection?.then(db => db.close())
+        this.connection = undefined
       },
     }).catch(error => {
       this.connection = undefined
@@ -139,6 +158,51 @@ export class Library {
     return (await this.open()).get('files', hash)
   }
 
+  // Keep capabilities out of notebooks, backups and the PDF copy store.
+  async original(hash: string) {
+    const handle = await (await this.open()).get('links', hash)
+    if (handle) this.liveLinks.set(hash, handle)
+    else this.liveLinks.delete(hash)
+    return handle
+  }
+
+  async link(hash: string, handle: FileSystemFileHandle | null) {
+    const db = await this.open()
+    const tx = db.transaction(['papers', 'links'], 'readwrite')
+    const papers = tx.objectStore('papers')
+    const links = tx.objectStore('links')
+    const entry = await papers.get(hash)
+    if (!entry) throw new Error('Paper removed from the library.')
+    await Promise.all([
+      handle ? links.put(handle, hash) : links.delete(hash),
+      papers.put({ ...entry, linked: !!handle }),
+      tx.done,
+    ])
+    if (handle) this.liveLinks.set(hash, handle)
+    else this.liveLinks.delete(hash)
+  }
+
+  async ocr(hash: string) {
+    const rows = await (await this.open()).getAll('ocr', ocrRange(hash))
+    return new Map(rows.map(row => [row.page, row.lines]))
+  }
+
+  async saveOcr(hash: string, page: number, lines: OcrLine[] | null) {
+    const db = await this.open()
+    const tx = db.transaction(['papers', 'ocr'], 'readwrite')
+    const entry = await tx.objectStore('papers').getKey(hash)
+    if (!entry) throw new Error('Paper removed from the library.')
+    const store = tx.objectStore('ocr')
+    await Promise.all([
+      lines ? store.put({ page, lines }, [hash, page]) : store.delete([hash, page]),
+      tx.done,
+    ])
+  }
+
+  async clearOcr(hash: string) {
+    await (await this.open()).delete('ocr', ocrRange(hash))
+  }
+
   async keep(hash: string, file: Blob | null) {
     const db = await this.open()
     const tx = db.transaction(['papers', 'files'], 'readwrite')
@@ -163,8 +227,12 @@ export class Library {
 
   async remove(hash: string) {
     const db = await this.open()
-    const tx = db.transaction(['papers', 'files'], 'readwrite')
-    await Promise.all([tx.objectStore('papers').delete(hash), tx.objectStore('files').delete(hash), tx.done])
+    const tx = db.transaction(['papers', 'files', 'links', 'ocr'], 'readwrite')
+    await Promise.all([
+      tx.objectStore('papers').delete(hash), tx.objectStore('files').delete(hash),
+      tx.objectStore('links').delete(hash), tx.objectStore('ocr').delete(ocrRange(hash)), tx.done,
+    ])
+    this.liveLinks.delete(hash)
     forgetPaper(hash)
   }
 }

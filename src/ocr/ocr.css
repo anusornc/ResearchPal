@@ -1,0 +1,69 @@
+.ocr-bar { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 16px; font-size: 13px; background: #e9f5ef; color: #285e4e; border-bottom: 1px solid #cde3da; }
+.ocr-bar .text-button { margin-left: auto; white-space: nowrap; font-size: 13px; font-weight: 650; }
+.ocr-bar .icon-button { width: 26px; height: 27px; }
+.ocr-bar .icon-button svg { width: 16px; }
+.pro-badge { background: var(--mint); color: var(--deep); font-size: 11px; line-height: 1.6; font-weight: 670; border-radius: 5px; padding: 1px 7px; }
+.ocr-dialog p { font-size: 14px; color: #495b55; line-height: 1.55; }
+.ocr-dialog strong { font-weight: 620; color: var(--ink); }
+.ocr-dialog fieldset { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.ocr-dialog legend { margin: 0 0 9px; padding: 0; font-size: 13px; font-weight: 590; }
+.ocr-dialog fieldset label { cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 13px; font-size: 12.5px; line-height: 1.5; color: #536660; border: 1px solid var(--line); border-radius: 10px; }
+.ocr-dialog fieldset label:has(:checked) { background: #f5fbf8; border-color: #5f9f8b; }
+.ocr-dialog fieldset label svg { width: 19px; color: var(--green); }
+.ocr-dialog fieldset label strong { display: block; font-size: 14px; margin-bottom: 1px; }
+.ocr-dialog input, .ocr-keep input { accent-color: var(--green); margin: 0; flex-shrink: 0; width: 16px; height: 16px; }
+.ocr-dialog small { color: #5c6f68; line-height: 1.5; font-size: 12px; }
+@media (max-width: 600px) {
+  .ocr-bar { gap: 7px; padding: 6px 9px; font-size: 12px; }
+  .ocr-bar .text-button { font-size: 12px; }
+  .ocr-bar > svg:not(.spin), .ocr-dialog fieldset label svg { display: none; }
+}
+.ocr-bar .text-button + .text-button { margin-left: 5px; padding-left: 15px; border-left: 1px solid #bdd9cd; }
+.ocr-keep { display: flex; align-items: center; gap: 10px; font-size: 13px; cursor: pointer; }
+.ocr-current { display: flex; align-items: center; gap: 8px; color: #465b53; font-size: 13px; }
+.ocr-current > :first-child { margin-right: auto; }
+.ocr-review { width: min(560px, 94vw); }
+.ocr-review .dialog-fields { gap: 12px; }
+.ocr-review p { font-size: 13px; line-height: 1.55; color: #536660; }
+.ocr-lines { display: grid; max-height: min(26dvh, 196px); border: 1px solid var(--line); border-radius: 9px; overflow: auto; overscroll-behavior: contain; }
+.ocr-lines button { display: flex; align-items: center; gap: 12px; padding: 9px 12px; min-width: 0; font-size: 13px; text-align: left; }
+.ocr-lines button:hover { background: var(--soft); }
+.ocr-lines button[aria-current=true] { background: var(--mint); color: var(--deep); }
+.ocr-lines button span { width: 20px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.ocr-lines button strong { flex: 1; font-weight: 470; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ocr-lines button small { font-size: 11px; color: #825514; }
+.ocr-preview { display: grid; place-items: center; height: 65px; border: 1px solid var(--line); border-radius: 8px; margin-top: -7px; overflow: hidden; }
+.ocr-preview canvas { max-width: 100%; max-height: 61px; }
+.ocr-review textarea { resize: vertical; padding: 8px 10px; font: 430 14px/1.5 Inter, sans-serif; border: 1px solid #c8d8d2; border-radius: 8px; width: 100%; min-height: 54px; }
+@media (max-width: 600px) {
+  .ocr-bar:has(.text-button + .text-button) { flex-wrap: wrap; }
+  .ocr-bar:has(.text-button + .text-button) [role=status] { flex: 1 1 80%; }
+  .ocr-bar:has(.text-button + .text-button) .icon-button { order: 1; }
+  .ocr-bar:has(.text-button + .text-button) .text-button { order: 2; margin-left: 0; }
+  .ocr-lines { max-height: min(22dvh, 145px); }
+  .ocr-review .dialog-fields { gap: 9px; }
+}
+.ocr-dialog form, .ocr-review[open] { display: flex; flex-direction: column; max-height: calc(92dvh - 2px); }
+:is(.ocr-review,.ocr-dialog) .dialog-fields { overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; grid-auto-rows: max-content; }
+:is(.ocr-review,.ocr-dialog) :is(footer,.dialog-heading) { flex: none; }
+:is(.ocr-review,.ocr-dialog) footer { flex-wrap: wrap; }
+.ocr-dialog footer .text-button { padding-inline: 0; }
+@media (max-width: 360px) {
+  :is(.ocr-review,.ocr-dialog) .dialog-icon { display: none; }
+  :is(.ocr-review,.ocr-dialog) .dialog-heading h2 { font-size: 17px; }
+  .ocr-lines { max-height: 108px; }
+  .ocr-review .dialog-fields { gap: 8px; }
+  .ocr-keep { font-size: 12px; }
+  .ocr-dialog footer .primary svg { display: none; }
+}
+.ocr-picker { position: absolute; inset: 0; z-index: 3; touch-action: none; user-select: none; cursor: crosshair; outline: 2px dashed #287b66; outline-offset: -3px; }
+.ocr-picker > div { position: absolute; border: 2px solid var(--green); background: #19aa7410; box-shadow: 0 0 0 10000px #13342d25; pointer-events: none; }
+.ocr-picker span { position: absolute; top: 12px; left: 10%; width: 80%; border-radius: 6px; background: var(--deep); color: white; text-align: center; padding: 6px; font-size: 12px; }
+.ocr-tool span { display: none; }
+@media (min-width: 1280px) {
+  .reader-tools .ocr-tool { display: flex; gap: 6px; align-items: center; width: auto; padding: 0 8px; }
+  .ocr-tool span { display: inline; font-size: 12px; font-weight: 600; }
+}
+@media (min-width: 861px) and (max-width: 1080px), (max-width: 480px) {
+  .reader-tools .ocr-tool { display: none; }
+}

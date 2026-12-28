@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ChevronUp, ChevronDown, LoaderCircle, Search, X } from 'lucide-react'
 import { IconButton } from '../components/Controls.tsx'
 import type { Paper } from './pdf.ts'
+import type { OcrPages } from '../ocr/model.ts'
 
 export interface Match {
   page: number
@@ -13,11 +14,12 @@ export interface Match {
 
 interface FindProps {
   paper: Paper
+  ocr: OcrPages
   onMatch: (match: Match | null) => void
   close: () => void
 }
 
-export function FindBar({ paper, onMatch, close }: FindProps) {
+export function FindBar({ paper, ocr, onMatch, close }: FindProps) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Match[]>([])
   const [index, setIndex] = useState(0)
@@ -43,6 +45,11 @@ export function FindBar({ paper, onMatch, close }: FindProps) {
           offsets.push(line.length)
           line += item.str.toLowerCase() + (item.hasEOL ? ' ' : '')
         }
+        for (const item of ocr.get(page) ?? []) {
+          if (line && !line.endsWith(' ')) line += ' '
+          offsets.push(line.length)
+          line += item.text.toLowerCase() + ' '
+        }
         let pos = line.indexOf(target)
         while (pos >= 0 && hits.length < 1000) {
           const first = offsets.findLastIndex(o => o <= pos)
@@ -55,7 +62,7 @@ export function FindBar({ paper, onMatch, close }: FindProps) {
     }
     const timer = setTimeout(() => { void find().catch(() => { if (!canceled) setFailed(true) }).finally(() => { if (!canceled) setBusy(false) }) }, 220)
     return () => { canceled = true; clearTimeout(timer) }
-  }, [paper, query])
+  }, [paper, query, ocr])
   useEffect(() => { onMatch(results[index] ?? null) }, [results, index, onMatch])
   const step = (n: number) => { if (results.length) setIndex(i => (i + n + results.length) % results.length) }
   return <div className="find-bar">

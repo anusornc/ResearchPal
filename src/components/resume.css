@@ -1,0 +1,17 @@
+.resume-screen { display: flex; flex: 1; min-height: 0; overflow: auto; padding: 24px 14px; background: #f0f4f3; }
+.resume-screen section { width: min(460px, 100%); margin: auto; padding: clamp(20px, 5vw, 36px); border: 1px solid var(--line); border-radius: 18px; background: white; box-shadow: 0 6px 28px #142d2409; }
+.resume-icon { display: grid; place-items: center; width: 48px; height: 48px; color: var(--green); background: var(--mint); border-radius: 14px; }
+.resume-screen h1 { margin: 20px 0 10px; font-size: 24px; letter-spacing: -.035em; font-weight: 660; }
+.resume-screen p { line-height: 1.6; }
+.resume-screen p:not(.field-error) { color: #536860; }
+.resume-file { display: flex; width: 100%; text-align: left; align-items: center; gap: 13px; background: #f7faf9; padding: 15px; border: 1px solid var(--line); border-radius: 10px; margin: 22px 0 16px; line-height: 1.5; }
+.resume-file:hover, .resume-file:focus-visible { border-color: #86baa6; background: #eff8f4; }
+.resume-file svg { color: var(--green); }
+.resume-name { min-width: 0; flex: 1; }
+.resume-file strong { font-weight: 600; overflow-wrap: anywhere; }
+.resume-name span { display: block; font-size: 12px; margin-top: 4px; color: #586d66; }
+.resume-screen label { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 13px; line-height: 1.5; }
+.resume-screen input { flex: none; accent-color: var(--green); margin: 0; width: 16px; height: 16px; }
+.resume-screen .field-error { margin-top: 14px; }
+.resume-screen .button { width: 100%; margin-top: 21px; height: 44px; }
+.resume-screen .text-button { margin: 15px auto 0; display: flex; min-height: 30px; }

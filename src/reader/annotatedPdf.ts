@@ -8,7 +8,7 @@ const paint = {
 }
 
 function comment(note: Note) {
-  const parts = [note.text]
+  const parts = [note.ocr ? 'OCR text\n' + note.text : note.text]
   if (note.memo?.trim()) parts.push('My note\n' + note.memo.trim())
   if (note.answer) parts.push((note.source || 'Explanation') + '\n' + note.answer)
   const example = exampleFor(note)

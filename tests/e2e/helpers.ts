@@ -32,3 +32,9 @@ export async function configure(page: Page, provider = 'openai', auto = true) {
   await dialog.getByRole('button', { name: /Save/ }).click()
   await expect(dialog).not.toBeVisible()
 }
+
+// Exercise the file-input fallback used by browsers without file linking.
+// Playwright's 'filechooser' event only covers <input type="file">.
+export async function useFileInput(page: Page) {
+  await page.context().addInitScript(() => Object.defineProperty(window, 'showOpenFilePicker', { value: undefined }))
+}

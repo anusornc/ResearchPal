@@ -12,6 +12,7 @@ export const noteSchema = z.object({
   text: z.string().min(1),
   color: z.enum(colorNames),
   rects: rectSchema.array().nonempty(),
+  ocr: z.boolean().optional(),
   answer: z.string().optional(),
   memo: z.string().max(10000).optional(),
   source: z.string().optional(),
@@ -21,7 +22,7 @@ export type Note = z.infer<typeof noteSchema>
 export const bookmarkSchema = z.object({ page: z.number().int().positive(), label: z.string().max(160) })
 export type Bookmark = z.infer<typeof bookmarkSchema>
 export type Rect = z.infer<typeof rectSchema>
-export type Passage = Pick<Note, 'page' | 'text' | 'rects'>
+export type Passage = Pick<Note, 'page' | 'text' | 'rects' | 'ocr'>
 type Box = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>
 
 export function normalizeRects(boxes: Box[], page: Box): Rect[] {
@@ -75,7 +76,7 @@ export function toMarkdown(file: string, notes: Note[], bookmarks: Bookmark[] = 
       if (answer.text.trim()) content.push(escape(answer.text.trim()))
       for (const id of answer.evidence) {
         const note = byId.get(id)
-        if (note) content.push('> Page ' + note.page + ' — ' + escape(cleanText(note.text)))
+        if (note) content.push('> Page ' + note.page + (note.ocr ? ' · OCR' : '') + ' — ' + escape(cleanText(note.text)))
       }
     })
   }
@@ -85,7 +86,7 @@ export function toMarkdown(file: string, notes: Note[], bookmarks: Bookmark[] = 
     ).join('\n'))
   }
   for (const note of orderNotes(notes)) {
-    content.push('## Page ' + note.page + ' · ' + colors[note.color], '> ' + escape(cleanText(note.text)))
+    content.push('## Page ' + note.page + ' · ' + colors[note.color] + (note.ocr ? ' · OCR' : ''), '> ' + escape(cleanText(note.text)))
     if (note.memo?.trim()) content.push('**My note**', escape(note.memo.trim()))
     if (note.answer) content.push('**' + escape(note.source ?? 'Explanation') + '**', escape(note.answer))
     const example = exampleFor(note)

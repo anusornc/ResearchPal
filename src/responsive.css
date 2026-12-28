@@ -1,5 +1,7 @@
 @media (max-width: 1170px) {
   :root { --side: 342px; }
+}
+@media (max-width: 1230px) {
   .reader-tools { padding: 0 13px; }
   .reader-tools > .divider { margin: 0 10px; }
   .tabs { gap: 19px; }
@@ -7,7 +9,7 @@
   .palette { gap: 3px; }
   .tool-palette { margin-left: 6px; }
 }
-@media (min-width: 861px) and (max-width: 1023px), (max-width: 725px) {
+@media (min-width: 861px) and (max-width: 1100px), (max-width: 780px) {
   .reader-tools { padding: 0 10px; }
   .reader-tools > .divider { margin: 0 7px; }
   .reader-tools .nav-tools { gap: 0; }

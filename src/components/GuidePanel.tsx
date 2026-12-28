@@ -5,20 +5,25 @@ import { answerFor, decisions, editAnswer, guideFor, sections, type GuideStep, t
 import { locateSections, type SectionMap } from '../reader/readingLines.ts'
 import { exportMarkdown } from '../reader/exports.ts'
 import type { Paper } from '../reader/pdf.ts'
+import type { OcrPages } from '../ocr/model.ts'
 import type { NotebookProps } from './NotebookPanel.tsx'
 import { IconButton } from './Controls.tsx'
 
-export function useSectionIndex(paper: Paper, active: boolean) {
+export function useSectionIndex(paper: Paper, active: boolean, ocr: OcrPages) {
   const [found, setFound] = useState<SectionMap>({})
   const [ready, setReady] = useState(false)
   useEffect(() => {
+    setReady(false)
+    setFound({})
+  }, [ocr])
+  useEffect(() => {
     if (!active || ready) return
     const controller = new AbortController()
-    void locateSections(paper.pdf, controller.signal, setFound).finally(() => {
+    void locateSections(paper.pdf, controller.signal, setFound, ocr).finally(() => {
       if (!controller.signal.aborted) setReady(true)
     })
     return () => controller.abort()
-  }, [paper, active, ready])
+  }, [paper, active, ready, ocr])
   return { found, ready }
 }
 

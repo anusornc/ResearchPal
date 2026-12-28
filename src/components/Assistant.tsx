@@ -50,7 +50,7 @@ function Quote({ note, choose, changeColor, remove, message }: Pick<AssistantPro
   return <div className="quote" data-color={note.color}>
     <div className="quote-bar">
       <span className="dot" />
-      <strong>Selected text</strong>
+      <strong>{note.ocr ? 'OCR text' : 'Selected text'}</strong>
       <span className="meta-dot">·</span>
       <button className="page-link" title="Jump to highlight" onClick={() => choose(note)}>Page {note.page}</button>
       <div className="actions" ref={box}>

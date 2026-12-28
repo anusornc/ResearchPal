@@ -68,8 +68,7 @@
 .mark, .search-hit { pointer-events: none; position: absolute; z-index: 2; background-color: var(--marker); opacity: .65; mix-blend-mode: multiply; border-radius: 2px; }
 .mark.current { opacity: .8; }
 .search-hit { background: #ff9e4d; outline: 1px solid #db7600; }
-.scan-warning,.page-error { position: absolute; z-index: 2; left: 50%; top: 20px; transform: translateX(-50%); background: #fdf4dc; color: #725313; font-size: 13px; width: max-content; max-width: 90%; border-radius: 9px; padding: 9px 12px; }
-.page-error { top: 40%; color: #9a3a2b; background: #fff6f4; }
+.page-error { position: absolute; z-index: 2; left: 50%; top: 40%; transform: translateX(-50%); background: #fff6f4; color: #9a3a2b; font-size: 13px; width: max-content; max-width: 90%; border-radius: 9px; padding: 9px 12px; }
 .thumbnails { width: 168px; display: flex; flex-direction: column; background: #f9fbfa; border-right: 1px solid var(--line); }
 .thumb-title { display: flex; justify-content: space-between; align-items: center; padding: 10px 10px 4px 20px; font-size: 13px; font-weight: 600; }
 .thumb-list { padding: 8px 3px; overflow: auto; scrollbar-width: thin; }

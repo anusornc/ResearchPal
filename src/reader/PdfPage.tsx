@@ -3,6 +3,8 @@ import type { PDFPageProxy, RenderTask, TextLayer as TextLayerType } from 'pdfjs
 import { normalizeRects, type Note, type Rect } from './annotations.ts'
 import type { Match } from './FindBar.tsx'
 import type { Paper } from './pdf.ts'
+import { AreaPicker } from '../ocr/AreaPicker.tsx'
+import type { OcrLine } from '../ocr/model.ts'
 
 export const rectStyle = (rect: Rect) => ({
   left: rect.x * 100 + '%', top: rect.y * 100 + '%', width: rect.w * 100 + '%', height: rect.h * 100 + '%',
@@ -16,16 +18,40 @@ interface PageProps {
   notes: Note[]
   active?: string
   match: Match | null
-  guided: boolean
+  matchStyle: 'search-hit' | 'line-focus' | 'speech-focus'
+  recognized?: OcrLine[]
+  pick?: (region: Rect) => void
+  markScan: (page: number) => void
 }
 
-export function PdfPage({ paper, number, width, nearby, notes, active, match, guided }: PageProps) {
+function appendRecognized(layer: HTMLElement, lines: OcrLine[], width: number, height: number) {
+  const spans = lines.map(line => {
+    const span = document.createElement('span')
+    span.textContent = line.text
+    span.dataset.ocr = 'true'
+    span.dir = 'ltr'
+    span.style.left = line.x * 100 + '%'
+    span.style.top = line.y * 100 + '%'
+    span.style.font = line.h * height + 'px / 1 Arial, sans-serif'
+    layer.append(span, document.createElement('br'))
+    return span
+  })
+  // Measure once at the actual zoom, then stretch each invisible span onto its
+  // own line. The underlying image and existing PDF text are left untouched.
+  const widths = spans.map(span => span.getBoundingClientRect().width)
+  spans.forEach((span, i) => {
+    span.style.transform = 'scaleX(' + lines[i]!.w * width / Math.max(1, widths[i]!) + ')'
+  })
+  return spans
+}
+
+export function PdfPage({ paper, number, width, nearby, notes, active, match, matchStyle, recognized, markScan, pick }: PageProps) {
   const surface = useRef<HTMLDivElement>(null)
   const textSpans = useRef<HTMLElement[]>([])
   const [matches, setMatches] = useState<Rect[]>([])
   const scrolled = useRef<{ match: Match, width: number } | null>(null)
   const [ratio, setRatio] = useState(paper.size.height / paper.size.width)
-  const [status, setStatus] = useState<'loading' | 'ready' | 'scan' | 'error'>('loading')
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   useEffect(() => {
     if (!nearby || !width) return
     const target = surface.current!
@@ -55,9 +81,12 @@ export function PdfPage({ paper, number, width, nearby, notes, active, match, gu
       text = new TextLayer({ textContentSource: page.streamTextContent(), container: layer, viewport })
       await Promise.all([render.promise, text.render()])
       if (disposed) return
-      textSpans.current = text.textDivs
+      if (!text.textContentItemsStr.some(value => value.trim())) markScan(number)
+      textSpans.current = recognized
+        ? [...text.textDivs, ...appendRecognized(layer, recognized, width, viewport.height)]
+        : text.textDivs
       textSpans.current.forEach((span, index) => { span.dataset.run = String(index) })
-      setStatus(text.textContentItemsStr.some(value => value.trim()) ? 'ready' : 'scan')
+      setStatus('ready')
     }
     void paint().catch(() => { if (!disposed) setStatus('error') })
     return () => {
@@ -68,7 +97,7 @@ export function PdfPage({ paper, number, width, nearby, notes, active, match, gu
       page?.cleanup()
       target.replaceChildren()
     }
-  }, [paper, number, width, nearby])
+  }, [paper, number, width, nearby, recognized, markScan])
 
   useEffect(() => {
     setMatches([])
@@ -93,7 +122,7 @@ export function PdfPage({ paper, number, width, nearby, notes, active, match, gu
       scrolled.current = { match, width }
       const area = surface.current?.closest<HTMLElement>('.reader-scroll')
       const box = start.parentElement?.getBoundingClientRect()
-      if (!guided || !area || !box) {
+      if (matchStyle === 'search-hit' || !area || !box) {
         start.parentElement?.scrollIntoView({ block: 'center', inline: 'nearest' })
         return
       }
@@ -107,17 +136,17 @@ export function PdfPage({ paper, number, width, nearby, notes, active, match, gu
       if (left || top) area.scrollBy({ left, top })
     })
     return () => cancelAnimationFrame(frame)
-  }, [match, status, nearby, width, guided])
+  }, [match, status, nearby, width, matchStyle])
 
   return (
     <article className="sheet" data-page={number} aria-label={'Page ' + number} style={{ width, height: width * ratio }}>
       <div className="surface" ref={surface} />
-      {match && matches.map((rect, i) => <span className={guided ? 'line-focus' : 'search-hit'} key={i} style={rectStyle(rect)} />)}
+      {match && matches.map((rect, i) => <span className={matchStyle} key={i} style={rectStyle(rect)} />)}
       {nearby && notes.map(note => note.rects.map((rect, i) => (
         <span key={note.id + '-' + i} data-highlight={note.id} data-color={note.color}
           className={'mark' + (note.id === active ? ' current' : '')} style={rectStyle(rect)} />
       )))}
-      {nearby && status === 'scan' && <div className="scan-warning">No selectable text on this page. Use a PDF with OCR to highlight it.</div>}
+      {nearby && pick && <AreaPicker pick={pick}/>}
       {nearby && status === 'error' && <div className="page-error">Could not display page {number}.</div>}
     </article>
   )
