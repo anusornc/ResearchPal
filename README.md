@@ -2,6 +2,8 @@
 
 Read a PDF at your own pace or follow a guided review. Highlight a passage to see an explanation beside the paper, save your own thoughts and bookmark key pages. ResearchPal is a local, single-user TypeScript application built with React, PDF.js and a Node.js server. Reading guides, notebooks, read-aloud playback and local text recognition (OCR) work without an API key. AI explanations use your own provider key.
 
+[Free use and commercial licensing](#license-and-commercial-use)
+
 ![ResearchPal showing a yellow highlight in an example paper and its explanation](docs/reader.png)
 
 ## Start locally
@@ -172,4 +174,12 @@ Use `npm run sample` to regenerate the sample. It is an original teaching brief 
 
 The scanned practice paper is included. To regenerate it, use `npm run sample:scan` with Playwright Chromium and fonts that support Thai. The reference sample uses Tahoma, Arial and Georgia. Its study and results are fictional.
 
-See [third-party notices](docs/THIRD_PARTY.md) for bundled software, model and font licenses.
+## License and commercial use
+
+Anusorn Chaikaew makes ResearchPal available under the [PolyForm Noncommercial License 1.0.0](LICENSE). This is a source-available license.
+
+**Free use.** You can use and adapt ResearchPal for noncommercial purposes, including personal study. Schools, universities and public research organizations can use it regardless of funding. The license also covers charities, government institutions and other organizations listed in its **Noncommercial Organizations** section.
+
+**Commercial use.** If your use falls outside those permissions, [request a paid commercial license from Anusorn Chaikaew](https://github.com/anusornc/ResearchPal/issues/new?title=Commercial+license+inquiry&body=I+would+like+to+discuss+a+commercial+license+for+ResearchPal.+How+can+we+continue+privately%3F). Examples include using ResearchPal for commercial R&D, integrating it into a paid product or running a paid reading service. GitHub issues are public. Keep business details, contact information, papers and API keys private. An inquiry does not grant permission.
+
+**Redistribution.** Follow the [license terms](LICENSE) and pass along the required attribution in [NOTICE](NOTICE). The original ResearchPal code, documentation and samples are covered. [Third-party libraries, fonts and OCR models](docs/THIRD_PARTY.md) keep their own licenses. The software license does not change the rights to papers you open or notes you write.

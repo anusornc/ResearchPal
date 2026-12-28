@@ -1,8 +1,23 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: 'researchpal-notices',
+      apply: 'build',
+      generateBundle() {
+        for (const fileName of ['LICENSE', 'NOTICE', 'docs/THIRD_PARTY.md']) {
+          let source = readFileSync(new URL(fileName, import.meta.url), 'utf8')
+          // Vite publishes the contents of public/ at the build root.
+          if (fileName === 'docs/THIRD_PARTY.md') source = source.replaceAll('../public/ocr/', '../ocr/')
+          this.emitFile({ type: 'asset', fileName, source })
+        }
+      },
+    },
+  ],
   // Discover the worker dependency before a reader opens a local PDF. A late
   // re-optimization in development would reload the tab during the first scan.
   optimizeDeps: { include: ['onnxruntime-web/wasm'] },
