@@ -28,7 +28,8 @@ export async function configure(page: Page, provider = 'openai', auto = true) {
   await dialog.getByLabel('AI provider').selectOption(provider)
   await dialog.locator('#key').fill('test-api-key-do-not-store')
   await dialog.getByLabel('Explanation language').selectOption('Thai')
-  if (!auto) await dialog.getByRole('switch').click()
+  await dialog.getByRole('checkbox', { name: /I allow/ }).check()
+  if (auto) await dialog.getByRole('switch').click()
   await dialog.getByRole('button', { name: /Save/ }).click()
   await expect(dialog).not.toBeVisible()
 }

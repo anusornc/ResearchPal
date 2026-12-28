@@ -4,6 +4,7 @@ import type { LibraryEntry } from '../reader/library.ts'
 import { readPosition } from '../reader/storage.ts'
 import { canLinkPdf } from '../reader/fileAccess.ts'
 import { Brand } from './Header.tsx'
+import { useLegal } from '../legal/LegalDialog.tsx'
 import { LibraryDialog, type ChoosePaper } from './LibraryDialog.tsx'
 import './resume.css'
 
@@ -19,6 +20,7 @@ interface Props {
 
 export function ResumePaper({ entry, needsPermission, error, keep, setKeep, choose, sample }: Props) {
   const [showLibrary, setShowLibrary] = useState(false)
+  const showDocument = useLegal()
   const { name, hash, pages, notes, bookmarks } = entry
   const { page } = readPosition(hash, pages)
   const linkOnce = !entry.linked && !entry.kept && canLinkPdf()
@@ -61,6 +63,7 @@ export function ResumePaper({ entry, needsPermission, error, keep, setKeep, choo
           <button className="text-button" onClick={() => choose(entry, 'locate')}>Choose PDF instead</button>
         </> : <button className="button primary" onClick={() => choose(entry, 'locate')}><FolderOpen/>Choose PDF</button>}
         <button className="text-button" onClick={sample}>Open sample paper</button>
+        <button className="text-button" onClick={() => showDocument('terms')}>Terms &amp; privacy</button>
       </section>
     </main>
     {showLibrary && <LibraryDialog close={() => setShowLibrary(false)} choose={choose}

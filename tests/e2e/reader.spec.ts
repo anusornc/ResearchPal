@@ -121,6 +121,7 @@ test('developer server renders an actual PDF and can explain an existing local m
   const dialog = page.getByRole('dialog')
   await dialog.locator('#key').fill('test-api-key-do-not-store')
   await dialog.getByLabel('Explanation language').selectOption('Thai')
+  await dialog.getByRole('checkbox', { name: /I allow/ }).check()
   await dialog.getByRole('button', { name: 'Save & explain' }).click()
   await expect(page.getByText('This is a simulated response from gpt-5.4-mini.')).toBeVisible()
 })

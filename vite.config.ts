@@ -9,7 +9,11 @@ export default defineConfig({
       name: 'researchpal-notices',
       apply: 'build',
       generateBundle() {
-        for (const fileName of ['LICENSE', 'NOTICE', 'docs/THIRD_PARTY.md']) {
+        const files = [
+          'LICENSE', 'NOTICE', 'docs/THIRD_PARTY.md', 'docs/DEPENDENCIES.md',
+          'docs/licenses/ONNX-ThirdPartyNotices.txt', 'docs/licenses/PDFjs-Notices.txt', 'docs/licenses/Package-notices.txt',
+        ]
+        for (const fileName of files) {
           let source = readFileSync(new URL(fileName, import.meta.url), 'utf8')
           // Vite publishes the contents of public/ at the build root.
           if (fileName === 'docs/THIRD_PARTY.md') source = source.replaceAll('../public/ocr/', '../ocr/')

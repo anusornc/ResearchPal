@@ -2,6 +2,22 @@
 
 The application includes the following open-source libraries and assets. Additional notices for PDF.js character maps, color profiles, WebAssembly decoders and fallback fonts are included in their respective directories in the installed pdfjs-dist package. The sample paper and example explanations are original ResearchPal material.
 
+## What ships with ResearchPal
+
+The [dependency inventory](DEPENDENCIES.md) records every locked npm entry, including development tools and optional builds for other operating systems. Only part of that tree goes into the browser bundle. The licenses below and the [additional package notices](licenses/Package-notices.txt) apply to their respective components. ResearchPal’s commercial and noncommercial terms cover only the rights its author can grant.
+
+- The browser uses React, Inter, Lucide, PDF.js, pdf-lib, idb, Zod and the WebAssembly build of ONNX Runtime. The local server uses sirv and its dependencies. The additional notices also include MIT terms for Vite and Rolldown helpers that can appear in generated JavaScript. Keep these notices, the root LICENSE and NOTICE, the entire docs/licenses directory and the OCR license and notice with any distribution. Preserve upstream copyright and attribution notices. Identify modified Apache-licensed files when applicable.
+- [PDF.js asset notices](licenses/PDFjs-Notices.txt) cover Adobe character maps, the CC0 color profile, Foxit and Liberation fallback fonts and the JPEG 2000, JBIG2, QuickJS and qcms components. The server serves these files from the installed package. The application does not copy those binaries to dist. The PDF.js Apache license alone does not describe every asset.
+- **Before packaging a desktop or offline installer**, review [Liberation Sans in this version of PDF.js](https://github.com/mozilla/pdf.js/blob/0a4153349dc473ba950fc17941c5ca7eda43c1de/external/standard_fonts/LICENSE_LIBERATION). Its GPL v2 terms include exceptions for font embedding and physical products. Embedding text in a document and redistributing the actual font files are different actions. Review corresponding source and installation obligations before redistributing those binaries. The sample PDFs contain no embedded font programs.
+- The Inter font uses OFL 1.1. Keep the copyright and license with the font, respect reserved names when modifying it and do not sell the font by itself. Lucide’s license also identifies MIT-licensed icons. Retain both notices.
+- [ONNX Runtime notices](licenses/ONNX-ThirdPartyNotices.txt) reproduce Microsoft’s complete third-party notice for v1.31.1. The list covers multiple backends, including ones outside this web build. Microsoft identifies Eigen under MPL 2.0. The [release dependency list](https://github.com/microsoft/onnxruntime/blob/v1.31.1/cmake/deps.txt) pins [Eigen source](https://github.com/eigen-mirror/eigen/tree/1d8b82b0740839c0de7f1242a3585e3390ff5f33). Preserve source availability for covered files and check for upstream patches if repackaging or rebuilding the runtime.
+- The dependency tree also includes flatbuffers and long (Apache 2.0), protobufjs and its helpers (BSD 3-Clause), platform (MIT) and TypeScript declarations. Their attached notices appear in the additional package notices. The [guid-typescript 1.0.9 manifest](https://registry.npmjs.org/guid-typescript/1.0.9) declares ISC but its published package has no separate license file. The source map for the selected ONNX WebAssembly entry does not list that library. Obtain its attribution before redistributing that package directly.
+- The platform-specific @napi-rs/canvas packages are optional native bindings. Review the linked native libraries before distributing a copy of node_modules. The source installation uses npm to install dependencies on the reader’s own system.
+- Lightning CSS and its optional platform builds are MPL 2.0 development tools. If distributing those tools, preserve the license and access to [their source](https://github.com/parcel-bundler/lightningcss). See the [Mozilla MPL FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/). Build tools, test browsers, the Node runtime and system voices are outside the reader distribution.
+- External AI services have their own agreements and billing policies. No provider key or subscription is included.
+
+For a dependency update, inspect new package terms, source obligations, notices and artifacts first. Run `npm run licenses:refresh` to regenerate the inventory and supplemental notices, review the diff, then run `npm run check`. Matching metadata does not establish legal clearance for a new distribution.
+
 ## @fontsource-variable/inter 6.0.0 · OFL-1.1
 
 ```text
@@ -435,11 +451,35 @@ SOFTWARE.
 
 ## sirv 3.0.2 · MIT
 
-Distributed by Luke Edwards under the [MIT license](https://github.com/lukeed/sirv/blob/master/license).
+[Upstream MIT license](https://github.com/lukeed/sirv/blob/1135207e92c40354543cbd15c763c7a61d79d432/license), reproduced with @polka/url below.
 
 ## @polka/url 1.0.0-next.29 · MIT
 
-Distributed by Luke Edwards under the [MIT license](https://github.com/lukeed/polka/blob/master/license).
+[Upstream MIT license](https://github.com/lukeed/polka/blob/02cbdb529ddca0a9f3d225e2abb2931924219cc3/license). The same license text applies to sirv.
+
+```text
+The MIT License (MIT)
+
+Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (https://lukeed.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
 
 ## mrmime 2.0.1 · MIT
 

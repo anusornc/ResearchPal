@@ -1,5 +1,6 @@
 import { usePopup } from './usePopup.ts'
-import { BookOpen, ChevronDown, Compass, Download, FileText, FolderOpen, LibraryBig, ScanText, Settings2, Upload } from 'lucide-react'
+import { BookOpen, ChevronDown, Compass, Download, FileText, FolderOpen, LibraryBig, ScanText, Settings2, ShieldCheck, Upload } from 'lucide-react'
+import { useLegal } from '../legal/LegalDialog.tsx'
 import { download, type Paper, type Sample } from '../reader/pdf.ts'
 
 interface HeaderProps {
@@ -21,6 +22,7 @@ export function Brand() {
 
 export function Header({ paper, connected, choose, sample, configure, showLibrary, showGuides, showOcr, scanning, importBackup }: HeaderProps) {
   const { open, setOpen, menu } = usePopup()
+  const showDocument = useLegal()
   return <header className="topbar">
     <Brand/>
     <span className="divider"/>
@@ -35,6 +37,7 @@ export function Header({ paper, connected, choose, sample, configure, showLibrar
         <button onClick={() => { setOpen(false); importBackup() }}><Upload/>Import backup</button>
         {paper.sample !== 'paper' && <button onClick={() => { setOpen(false); sample('paper') }}><BookOpen/>Open sample paper</button>}
         {paper.sample !== 'scan' && <button onClick={() => { setOpen(false); sample('scan') }}><ScanText/>Open scanned sample</button>}
+        <button onClick={() => { setOpen(false); showDocument('terms') }}><ShieldCheck/>Terms &amp; privacy</button>
       </div>}
     </div>
     <div className="header-actions">

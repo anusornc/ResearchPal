@@ -19,4 +19,9 @@
 .privacy svg { margin-top: 2px; }
 .settings-dialog footer { display: flex; justify-content: flex-end; padding: 16px 25px; gap: 10px; border-top: 1px solid var(--line); }
 .settings-dialog footer .danger { margin-right: auto; }
+.privacy .text-button { font-size: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.sharing-choice, .sharing-enabled { margin-top: 10px; color: var(--ink); font-weight: 520; }
+.sharing-choice { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.sharing-choice input { accent-color: var(--green); width: 16px; height: 16px; flex: none; margin: 2px 0 0; }
+.settings-dialog .primary:disabled { background: #e5eeea; color: #556d64; border-color: transparent; box-shadow: none; }
 .field-error { font-size: 13px; color: #ad3226; }

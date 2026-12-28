@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
+import { FirstUse } from './legal/FirstUse.tsx'
 import './styles.css'
 import './reader/reader.css'
 import './components/assistant.css'
@@ -11,4 +12,4 @@ import './components/guides.css'
 import './ocr/ocr.css'
 import './reader/speech.css'
 
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(<FirstUse><App /></FirstUse>)

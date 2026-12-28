@@ -125,6 +125,11 @@ test('recovery fits a phone, keeps the library accessible and verifies dropped f
   expect(await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('header,main,section')]
     .every(el => el.scrollWidth <= el.clientWidth))).toBe(true)
   await page.screenshot({ path: info.outputPath('resume-phone.png') })
+  await page.getByRole('button', { name: 'Terms & privacy' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Accepted on')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByText(paper.name, { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Library', exact: true }).click()
   await expect(page.getByRole('dialog')).toContainText(paper.name)
   await page.getByRole('button', { name: 'Close library' }).click()

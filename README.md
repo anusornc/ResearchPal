@@ -20,12 +20,18 @@ Open [ResearchPal on this computer](http://127.0.0.1:5173/). For future reading 
 
 The Node server handles the explanation route and serves PDF.js resources. Opening the HTML file or hosting only the built frontend will omit these services.
 
+## Before you start
+
+Review the terms in [English](docs/first-use.png) or [ไทย](docs/first-use-th.png). Read the **Terms of Use**, **Privacy Policy** and **Software license** before deciding. If you agree, check the box and choose **Accept and continue**. **Decline** leaves the reader closed without opening a paper. You can review the terms again at any time.
+
+ResearchPal remembers the terms version, license version, language and time of acceptance in this browser only. It asks again when the terms or license version changes, when you clear site data or when the browser cannot save your choice. This local record is editable and is not a signed receipt. To review the terms, see the acceptance date or download the original license and third-party notices, choose **Terms & privacy** in the document menu beside the filename.
+
 ## Read your first paper
 
 1. Try the sample. Its three marked passages and explanations are prewritten examples labeled **Sample**. You can read, highlight, search and export without a key.
-2. Open **AI settings**. Choose a provider, paste its API key, confirm the model ID and select an explanation language. English, Thai and the language of the passage are available. Save settings.
+2. For optional AI explanations, open **AI settings**. Choose a provider, paste its API key, confirm the model ID and select English, Thai or the language of the passage. Review what goes to your provider, check the sharing permission and choose **Save settings**.
 3. Click **Open PDF** or drop a local file onto the reader. The highlighter starts active. Choose a color and drag across the passage you want to understand.
-4. With **Auto-explain** on, each new highlight triggers a request. Use the arrow tool to select text for copying without creating a highlight. Turn off **Auto-explain** to send a passage only when you click **Explain highlight**.
+4. Choose **Explain highlight** to send a passage. **Auto-explain** starts off. If you turn it on, each new highlight triggers a request. Use the arrow tool to select text for copying without creating a highlight.
 5. Choose **Add note** under a passage to write your own interpretation. It saves as you type and stays separate from the AI reply. Click a mark or search **Highlights** for text in a passage, note, explanation or follow-up. The three-dot menu lets you recolor, copy or remove the highlight.
 
 Already highlighted something without a key? Select that highlight, choose **Set up AI** and then **Save & explain**. Previously saved passages stay local until you explicitly request an explanation for them.
@@ -128,9 +134,11 @@ The annotated copy has different file contents and opens as a separate paper. It
 | OpenRouter | `openai/gpt-5-mini` | [Dashboard](https://openrouter.ai/settings/keys) | [Chat completions](https://openrouter.ai/docs/api/reference/overview) |
 | ThaiLLM | `pathumma-thaillm-qwen3-8b-think-3.0.0` | [ThaiLLM Playground](https://playground.thaillm.or.th/) | Chat completions over HTTPS |
 
-For Thai explanations, select [**AI settings → ThaiLLM**](docs/thaillm.png), paste your key into **API key**, set **Explanation language** to **Thai**, and save. The local server uses `https://thaillm.or.th/api/v1/chat/completions` with bearer authentication, `max_tokens` of 2048 and `temperature` of 0.3. The reader displays the final answer and drops separately marked thinking text.
+For Thai explanations, select [**AI settings → ThaiLLM**](docs/thaillm.png), paste your key into **API key**, set **Explanation language** to **Thai**, allow sharing with ThaiLLM and save. The local server uses `https://thaillm.or.th/api/v1/chat/completions` with bearer authentication, `max_tokens` of 2048 and `temperature` of 0.3. The reader displays the final answer and drops separately marked thinking text.
 
 With Thai selected, ResearchPal gives ThaiLLM instructions in Thai even when you highlight an English passage. If the final reply has no Thai text, your highlight stays available and the app offers **Try again**. A retry sends a new provider request only when you choose it.
+
+Accepting the reader terms leaves AI off. You grant permission separately for the selected provider in this tab. Changing providers or replacing an active key requires a fresh choice. **Auto-explain** starts off each time you connect, even if an older version saved it as on. **Forget key** disconnects the provider.
 
 **Save settings** keeps the key in the current tab. It does not perform a paid validation call. If the first request is rejected, check your key, the model ID, account access and quota, then retry the saved highlight.
 
@@ -156,6 +164,8 @@ With Thai selected, ResearchPal gives ThaiLLM instructions in Thai even when you
 | `src/reader/` | PDF.js rendering, selections, search, on-device speech, guide templates, section and line recognition, library, bookmarks, backups and PDF export |
 | `src/ocr/` | Browser worker, OpenThai detection and decoding, region selection, progress, corrections and optional local persistence |
 | `src/components/` | Reader header, guide chooser and prompts, library, assistant, notebook, language selection and key entry |
+| `src/legal/` | English and Thai terms, privacy disclosures, license downloads and versioned local acceptance |
+| `scripts/licenses.ts` | Dependency inventory, package and PDF.js notices, and optional registry verification |
 | `src/shared/contracts.ts` | Shared TypeScript request types, validation, providers and model defaults |
 | `server/api.ts` | Origin checks, bounded JSON input, authorization and safe API errors |
 | `server/providers.ts` | Explanation instructions, provider adapters, timeout and plain-text response parsing |
@@ -168,11 +178,17 @@ npx playwright install chromium --only-shell
 npm run check
 ```
 
-The check runs unit and HTTP tests with coverage, TypeScript checking, the production build and browser tests. Playwright uses isolated local ports 4187 and 4188. Vitest checks the bundled model files against their checksums. Playwright drops generated PDFs from disk, tests moved and replaced files, and verifies a restart in an isolated browser profile. Tests simulate the native picker and permission choices using real browser file handles. Playwright also runs the real OCR models, selects text from the sample and exercises corrections, saved text, search and guides. The speech tests use a simulated speech device to exercise playback, local voice selection, missing voices and cancellation without playing audio. A test-only preload replaces outbound provider calls. Tests use synthetic keys and never need provider credits. Unit coverage thresholds apply to the API, adapters, shared contracts, annotation logic and persistence. Browser flows are verified separately.
+The check verifies dependency licenses offline, then runs unit and HTTP tests with coverage, TypeScript checking, the production build and browser tests. Playwright uses isolated local ports 4187 and 4188. Vitest checks the bundled model files against their checksums. Playwright drops generated PDFs from disk, tests moved and replaced files, and verifies a restart in an isolated browser profile. Tests simulate the native picker and permission choices using real browser file handles. Playwright also runs the real OCR models, selects text from the sample and exercises corrections, saved text, search and guides. The speech tests use a simulated speech device to exercise playback, local voice selection, missing voices and cancellation without playing audio. A test-only preload replaces outbound provider calls. Tests use synthetic keys and never need provider credits. Unit coverage thresholds apply to the API, adapters, shared contracts, annotation logic and persistence. Browser flows are verified separately.
 
 Use `npm run sample` to regenerate the sample. It is an original teaching brief based on [Cepeda et al. (2006)](https://pubmed.ncbi.nlm.nih.gov/16719566/) and [Cepeda et al. (2008)](https://pubmed.ncbi.nlm.nih.gov/19076480/). The graph is illustrative. Its plotted values are hypothetical.
 
 The scanned practice paper is included. To regenerate it, use `npm run sample:scan` with Playwright Chromium and fonts that support Thai. The reference sample uses Tahoma, Arial and Georgia. Its study and results are fictional.
+
+### Verify dependency licenses
+
+Run `npm run licenses:check` after `npm ci` to check the [dependency inventory](docs/DEPENDENCIES.md), installed package manifests and notices offline. For optional platform packages that may be absent locally, `npm run licenses:check -- --registry` also compares every locked name, version, declared license and integrity value with the public npm registry. It queries npm by package name and version.
+
+When updating a dependency, review its actual license, bundled assets and attribution requirements in [Third-party notices](docs/THIRD_PARTY.md). Run `npm run licenses:refresh`, inspect the generated changes and run `npm run check` before publishing.
 
 ## License and commercial use
 

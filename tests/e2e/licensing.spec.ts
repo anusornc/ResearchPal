@@ -12,4 +12,11 @@ test('the production reader ships the project license and preserves third-party 
   const notices = await request.get('/docs/THIRD_PARTY.md')
   expect(notices.status()).toBe(200)
   expect(await notices.text()).toContain('[Apache 2.0 license](../ocr/LICENSE)')
+
+  for (const file of ['docs/DEPENDENCIES.md', 'docs/licenses/ONNX-ThirdPartyNotices.txt',
+    'docs/licenses/PDFjs-Notices.txt', 'docs/licenses/Package-notices.txt']) {
+    const published = await request.get('/' + file)
+    expect(published.status(), file).toBe(200)
+    expect(await published.body()).toEqual(await readFile(file))
+  }
 })

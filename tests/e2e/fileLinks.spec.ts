@@ -232,6 +232,8 @@ test('a linked PDF stays readable in a second tab and survives a browser restart
   try {
     const reader = context.pages()[0]!
     await reader.goto('/')
+    await reader.getByRole('checkbox', { name: /I agree/ }).check()
+    await button(reader, 'Accept and continue').click()
     await drop(reader, path)
     await button(reader, 'Next page').click()
     await button(reader, 'Bookmark page 2').click()

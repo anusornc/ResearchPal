@@ -4,10 +4,11 @@ import { noteSchema, type Note } from './annotations.ts'
 import { notebookSchema, positionSchema, type Notebook, type Position } from './notebook.ts'
 import sample from './sample.json'
 
-const preferences = requestSchema.pick({ provider: true, model: true, language: true }).extend({ auto: z.boolean() })
+// Keep display choices from older profiles, never a previous permission to send highlights.
+const preferences = requestSchema.pick({ provider: true, model: true, language: true }).strip()
 const preferencesKey = 'researchpal:v1:settings'
 const notesKey = (hash: string) => 'researchpal:v1:notes:' + hash
-export const initialSettings: Settings = { provider: 'openai', model: providers.openai.model, language: 'English', auto: true, key: '' }
+export const initialSettings: Settings = { provider: 'openai', model: providers.openai.model, language: 'English', auto: false, key: '' }
 
 function read(key: string) {
   try {
@@ -28,12 +29,12 @@ function write(key: string, data: unknown) {
 
 export function readPreferences(): Settings {
   const result = preferences.safeParse(read(preferencesKey))
-  return result.success ? { ...result.data, key: '' } : initialSettings
+  return result.success ? { ...initialSettings, ...result.data } : initialSettings
 }
 
 // Whitelist the saved fields. The API key exists only in the current tab's memory.
-export function savePreferences({ provider, model, language, auto }: Settings) {
-  return write(preferencesKey, { provider, model, language, auto })
+export function savePreferences({ provider, model, language }: Settings) {
+  return write(preferencesKey, { provider, model, language })
 }
 
 export function readNotes(hash: string, example = false): Note[] {

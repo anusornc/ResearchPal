@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { ExternalLink, Eye, EyeOff, KeyRound, LockKeyhole, Settings2, X } from 'lucide-react'
 import { languages, modelId, providerIds, providers, validKey, type Provider, type Settings } from '../shared/contracts.ts'
+import { LegalLanguageContext, useLegal } from '../legal/LegalDialog.tsx'
+import { text } from '../legal/copy.ts'
 import { IconButton, Switch } from './Controls.tsx'
 
 interface SettingsProps {
@@ -15,6 +17,12 @@ export function SettingsDialog({ initial, pending, close, save }: SettingsProps)
   const [settings, setSettings] = useState(initial)
   const [revealed, setRevealed] = useState(false)
   const [error, setError] = useState('')
+  const [allowed, setAllowed] = useState(false)
+  const showDocument = useLegal()
+  const language = useContext(LegalLanguageContext)
+  const t = text[language]
+  const providerName = providers[settings.provider].name
+  const connected = !!initial.key && settings.provider === initial.provider && settings.key === initial.key
   useEffect(() => {
     const el = dialog.current!
     el.showModal()
@@ -25,12 +33,20 @@ export function SettingsDialog({ initial, pending, close, save }: SettingsProps)
     setSettings(prev => ({
       ...prev, provider, model: providers[provider].model,
       key: provider === initial.provider ? initial.key : '',
+      auto: provider === initial.provider && !!initial.key && initial.auto,
     }))
+    setAllowed(false)
     setError('')
     setRevealed(false)
   }
 
+  function setKey(key: string) {
+    if (connected) setAllowed(false)
+    setSettings({ ...settings, key, auto: !connected && settings.auto })
+  }
+
   function commit() {
+    if (!connected && !allowed) return
     const model = modelId.safeParse(settings.model)
     const key = validKey.safeParse(settings.key)
     if (!model.success) { setError('Enter a valid model ID for the selected provider.'); return }
@@ -61,7 +77,7 @@ export function SettingsDialog({ initial, pending, close, save }: SettingsProps)
             <KeyRound size={16}/>
             <input id="key" autoComplete="off" spellCheck={false} autoCapitalize="off" type={revealed ? 'text' : 'password'}
               value={settings.key} placeholder={'Enter your ' + providers[settings.provider].name + ' key'}
-              onChange={e => setSettings({ ...settings, key: e.target.value })} />
+              onChange={e => setKey(e.target.value)} />
             <IconButton label={revealed ? 'Hide API key' : 'Show API key'} onClick={() => setRevealed(!revealed)}>{revealed ? <EyeOff size={16}/> : <Eye size={16}/>}</IconButton>
           </div>
           <small>Kept in this tab until you reload or close it.</small>
@@ -78,13 +94,19 @@ export function SettingsDialog({ initial, pending, close, save }: SettingsProps)
           <div><strong>Auto-explain</strong><small>Explain each new highlight automatically.</small></div>
           <Switch label="Auto-explain" checked={settings.auto} onChange={auto => setSettings({ ...settings, auto })}/>
         </div>
-        <div className="privacy"><LockKeyhole size={16}/><p>Only the selected passage and any question go through this local server to your provider. Notes stay in this browser. Provider charges may apply.</p></div>
+        <div className="privacy" lang={language}><LockKeyhole size={16}/><div>
+          <p>{t.sharingInfo} <button className="text-button" type="button" onClick={() => showDocument('privacy')}>{t.sections.privacy}</button></p>
+          {connected ? <p className="sharing-enabled">{t.connected(providerName)}</p> :
+            <label className="sharing-choice"><input type="checkbox" checked={allowed} onChange={e => setAllowed(e.target.checked)}/>
+              {t.allow(providerName)}
+            </label>}
+        </div></div>
         {error && <p className="field-error" role="alert">{error}</p>}
       </div>
       <footer>
-        {initial.key && <button type="button" className="text-button danger" onClick={() => save({ ...initial, key: '' })}>Forget key</button>}
+        {initial.key && <button type="button" className="text-button danger" onClick={() => save({ ...initial, key: '', auto: false })}>Forget key</button>}
         <button type="button" className="button secondary" onClick={close}>Cancel</button>
-        <button type="submit" className="button primary">{pending ? 'Save & explain' : 'Save settings'}</button>
+        <button type="submit" className="button primary" disabled={!connected && !allowed}>{pending ? 'Save & explain' : 'Save settings'}</button>
       </footer>
     </form>
   </dialog>

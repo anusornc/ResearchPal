@@ -15,7 +15,9 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "check": "npm run test:coverage && npm run build && npm run test:e2e",
+    "licenses:check": "node --experimental-strip-types scripts/licenses.ts",
+    "licenses:refresh": "npm run licenses:check -- --write",
+    "check": "npm run licenses:check && npm run test:coverage && npm run build && npm run test:e2e",
     "sample": "node --experimental-strip-types scripts/sample.ts",
     "sample:scan": "node --experimental-strip-types scripts/scan.ts"
   },
