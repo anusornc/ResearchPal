@@ -1,3 +1,4 @@
+import { storagePlace } from '../shared/platform.ts'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, ScanText, X } from 'lucide-react'
 import type { RenderTask } from 'pdfjs-dist'
@@ -104,7 +105,7 @@ export function ReviewDialog({ paper, page, lines, ocr, close }: ReviewProps) {
       </label>
       {ocr.available && <label className="ocr-keep">
         <input type="checkbox" checked={keep} onChange={e => setKeep(e.target.checked)}/>
-        Remember this page’s text in this browser
+        Remember this page’s text in {storagePlace}
       </label>}
       {error && <p role="alert" className="field-error">{error}</p>}
     </div>

@@ -12,4 +12,9 @@ import './components/guides.css'
 import './ocr/ocr.css'
 import './reader/speech.css'
 
+if (import.meta.env.MODE === 'tablet') {
+  const { setupTablet } = await import('./tablet/native.ts')
+  setupTablet()
+}
+
 createRoot(document.getElementById('root')!).render(<FirstUse><App /></FirstUse>)

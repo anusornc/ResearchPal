@@ -1,3 +1,4 @@
+import { storagePlace } from '../shared/platform.ts'
 import { useEffect, useRef, useState } from 'react'
 import {
   Bookmark, Check, ChevronRight, Compass, Download, FileJson, FileText, FolderOpen, HardDrive, Highlighter,
@@ -59,7 +60,7 @@ function PaperRow({ entry, current, open, remove, keep, unlink, busy }: {
       <span className="progress"><span style={{ width: 100 * page / pages + '%' }}/></span>
     </button>
     {confirm ? <div className="confirm-remove">
-      <p>Remove this paper, its file link, saved copy, OCR text, highlights, replies, bookmarks and reading guides from this browser? Your original PDF stays on disk.</p>
+      <p>Remove this paper, its file link, saved copy, OCR text, highlights, replies, bookmarks and reading guides from {storagePlace}? Your original PDF stays on disk.</p>
       <div>
         <button className="button secondary" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button>
         <button className="button danger" disabled={busy} onClick={remove}>Delete paper and notes</button>
@@ -67,7 +68,7 @@ function PaperRow({ entry, current, open, remove, keep, unlink, busy }: {
     </div> : <div className="entry-actions">
       {(current || kept) && <button className="text-button" disabled={busy} onClick={keep}
         title={kept ? 'Remove the browser copy and keep your notes' : 'Save a separate copy that works even if the original moves'}>
-        <HardDrive size={15}/>{kept ? 'Remove PDF copy' : 'Keep PDF in this browser'}
+        <HardDrive size={15}/>{kept ? 'Remove PDF copy' : 'Keep PDF in ' + storagePlace}
       </button>}
       <div className="entry-buttons">
         {linked && <IconButton label={'Forget file link for ' + name} disabled={busy} onClick={unlink}><Unlink/></IconButton>}

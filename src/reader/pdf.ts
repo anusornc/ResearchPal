@@ -1,3 +1,4 @@
+import { documentHash } from './identifiers.ts'
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 
@@ -21,13 +22,12 @@ export async function openPaper(file: File | undefined, signal: AbortSignal, exp
   const data = await blob.arrayBuffer()
   const signature = new TextDecoder().decode(data.slice(0, 1024))
   if (!signature.includes('%PDF-')) throw new Error('This file is not a readable PDF. Choose another file.')
-  const digest = await crypto.subtle.digest('SHA-256', data)
-  const hash = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('')
+  const hash = await documentHash(data)
   if (expectedHash && hash !== expectedHash) throw new Error('This is a different PDF. Choose the original file to resume your notes.')
   const { GlobalWorkerOptions, getDocument } = await import('pdfjs-dist')
   signal.throwIfAborted()
   GlobalWorkerOptions.workerSrc = pdfWorker
-  const base = location.origin + '/pdf-assets/'
+  const base = new URL('/pdf-assets/', location.href).href
   const task = getDocument({
     data, cMapUrl: base + 'cmaps/', standardFontDataUrl: base + 'standard_fonts/',
     wasmUrl: base + 'wasm/', iccUrl: base + 'iccs/', useWorkerFetch: true,
@@ -51,6 +51,10 @@ export async function openPaper(file: File | undefined, signal: AbortSignal, exp
 }
 
 export function download(blob: Blob, name: string) {
+  if (import.meta.env.MODE === 'tablet') {
+    void import('../tablet/native.ts').then(({ shareExport, exportFailure }) => shareExport(blob, name).catch(exportFailure))
+    return
+  }
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.download = name

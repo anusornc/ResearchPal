@@ -1,3 +1,4 @@
+import { storagePlace } from '../shared/platform.ts'
 import { useState } from 'react'
 import { BookOpen, ChevronRight, FileText, FolderOpen, LibraryBig } from 'lucide-react'
 import type { LibraryEntry } from '../reader/library.ts'
@@ -55,7 +56,7 @@ export function ResumePaper({ entry, needsPermission, error, keep, setKeep, choo
           <ChevronRight size={17}/>
         </button>
         <label><input type="checkbox" checked={keep} onChange={e => setKeep(e.target.checked)}/>
-          Keep PDF in this browser as a separate copy
+          Keep PDF in {storagePlace} as a separate copy
         </label>
         {error && <p className="field-error" role="alert">{error}</p>}
         {needsPermission ? <>

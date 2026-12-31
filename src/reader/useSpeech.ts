@@ -1,3 +1,4 @@
+import { androidSpeech, type LocalVoice } from '../tablet/speech.ts'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { OcrPages } from '../ocr/model.ts'
 import type { Note, Passage } from './annotations.ts'
@@ -23,8 +24,12 @@ function preferences() {
 }
 
 function useLocalVoices() {
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>()
+  const [voices, setVoices] = useState<LocalVoice[]>()
   useEffect(() => {
+    if (androidSpeech) {
+      void androidSpeech.voices().then(({ voices }) => setVoices(voices.filter(v => v.localService))).catch(() => setVoices([]))
+      return
+    }
     const engine = window.speechSynthesis
     if (!engine || !window.SpeechSynthesisUtterance) { setVoices([]); return }
     function refresh(initial = false) {
@@ -128,16 +133,22 @@ export function useSpeech(options: SpeechOptions) {
   }
 
   const ended = useEffectEvent(() => step(1))
-  const speak = useEffectEvent((item: SpeechSynthesisUtterance) => {
-    if (paused) return
-    const language = speechLanguage(item.text)
+  const chooseVoice = useEffectEvent((text: string) => {
+    const language = speechLanguage(text)
     const matches = voices.filter(v => v.lang.toLowerCase().split(/[-_]/)[0] === language)
     const local = selected ?? matches.find(v => v.default) ?? matches.find(v => v.name === 'Samantha') ?? matches[0]
     if (!local?.localService) {
       stop('Choose an installed ' + (language === 'th' ? 'Thai' : 'English') + ' voice to read this passage.')
       return
     }
-    item.voice = local
+    return local
+  })
+
+  const speak = useEffectEvent((item: SpeechSynthesisUtterance) => {
+    if (paused) return
+    const local = chooseVoice(item.text)
+    if (!local) return
+    item.voice = local as SpeechSynthesisVoice
     item.lang = local.lang
     item.rate = settings.rate
     active.current = item
@@ -154,8 +165,22 @@ export function useSpeech(options: SpeechOptions) {
 
   useEffect(() => {
     if (!track || !part) return
-    const item = new SpeechSynthesisUtterance(part.text)
     if (part.lines.length) mark(track.lines[part.lines[0]!.index])
+    const native = androidSpeech
+    if (native) {
+      const voice = chooseVoice(part.text)
+      if (!voice || paused) return () => mark()
+      let current = true
+      void native.speak({ voiceURI: voice.voiceURI, rate: settings.rate, text: part.text }).then(() => {
+        if (current) ended()
+      }).catch(() => { if (current) stop('Could not play this local voice.') })
+      return () => {
+        current = false
+        mark()
+        void native.cancel().catch(() => {})
+      }
+    }
+    const item = new SpeechSynthesisUtterance(part.text)
     item.onboundary = event => {
       if (active.current !== item) return
       const line = part.lines.findLast(line => line.at <= event.charIndex)
@@ -178,7 +203,7 @@ export function useSpeech(options: SpeechOptions) {
       active.current = null
       window.speechSynthesis.cancel()
     }
-  }, [track, part, settings, mark])
+  }, [track, part, settings, mark, androidSpeech && paused])
 
   function toggle(page: number) {
     if (!track) {
@@ -189,6 +214,11 @@ export function useSpeech(options: SpeechOptions) {
       setMessage('')
       if (scope !== 'line') goTo(clip.page, clip.fraction)
       setTrack({ page: clip.page, parts, lines: [], index: 0 })
+      return
+    }
+    if (androidSpeech) {
+      // Android TTS can stop and replay a short phrase, but cannot pause mid-word.
+      setPaused(!paused)
       return
     }
     if (paused) {

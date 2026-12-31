@@ -13,6 +13,7 @@ import { Thumbnails } from './Thumbnails.tsx'
 import { FindBar, type Match } from './FindBar.tsx'
 import { LineTools, useLineGuide } from './LineGuide.tsx'
 import { guideFor, type LineCursor, type Progress } from './guides.ts'
+import { penSelection, usePinch } from './gestures.ts'
 import { noteAt, selectedPassage } from './selection.ts'
 import { normalizeRects, type Bookmark as PageBookmark, type MarkColor, type Note, type Passage } from './annotations.ts'
 import { maxPassage } from '../shared/contracts.ts'
@@ -195,6 +196,7 @@ export function Reader({ ref, paper, ocr, notes, bookmarks, toggleBookmark, acti
       }
     }
   }, [width, zoom, paper.hash, resume])
+  usePinch(area, scale, setZoom, !!ocr.picking)
 
   useEffect(() => {
     const el = area.current!
@@ -283,6 +285,7 @@ export function Reader({ ref, paper, ocr, notes, bookmarks, toggleBookmark, acti
       }
     }
     setSelection(undefined)
+    const pen = penSelection(area.current!)
     let timer: number
     function finish() {
       if (!area.current) return
@@ -293,7 +296,7 @@ export function Reader({ ref, paper, ocr, notes, bookmarks, toggleBookmark, acti
       onSelect(chosen, color)
     }
     function touchSelect() {
-      if (!navigator.maxTouchPoints) return
+      if (!navigator.maxTouchPoints || pen.drawing()) return
       clearTimeout(timer)
       timer = window.setTimeout(finish, 700)
     }
@@ -311,6 +314,7 @@ export function Reader({ ref, paper, ocr, notes, bookmarks, toggleBookmark, acti
     document.addEventListener('keyup', keyEnd)
     return () => {
       clearTimeout(timer)
+      pen.remove()
       document.removeEventListener('selectionchange', touchSelect)
       document.removeEventListener('pointerup', end)
       document.removeEventListener('keyup', keyEnd)

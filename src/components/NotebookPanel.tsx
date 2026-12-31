@@ -1,3 +1,4 @@
+import { storagePlace } from '../shared/platform.ts'
 import { useState } from 'react'
 import {
   Bookmark, Check, ChevronDown, Download, FileDown, FileJson, Highlighter, LoaderCircle,
@@ -40,7 +41,7 @@ function ExportMenu({ paper, data, status, importBackup, message }: NotebookProp
 
   return <div className="export">
     <span className="save-status" role="status">
-      {status === 'saved' ? <><Check/> Saved in this browser</> : status === 'saving' ? 'Saving…' : 'Changes not saved. Download a backup.'}
+      {status === 'saved' ? <><Check/> Saved in {storagePlace}</> : status === 'saving' ? 'Saving…' : 'Changes not saved. Download a backup.'}
     </span>
     <div ref={menu} className="export-buttons">
       <button className="button secondary" title="Export notes and bookmarks as Markdown"

@@ -1,3 +1,4 @@
+import { tablet } from '../shared/platform.ts'
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { notebookSchema, type Identity, type Notebook } from './notebook.ts'
 import type { Progress } from './guides.ts'
@@ -14,6 +15,10 @@ interface LibraryDB extends DBSchema {
   links: { key: string, value: FileSystemFileHandle }
   ocr: { key: [string, number], value: { page: number, lines: OcrLine[] } }
 }
+
+// A mobile OS can reclaim a WebView without a shutdown event. Ask IndexedDB
+// to flush tablet writes before resolving the transaction and clearing the journal.
+const writeOptions = tablet ? { durability: 'strict' as const } : undefined
 
 const ocrRange = (hash: string) => IDBKeyRange.bound([hash, 1], [hash, Number.MAX_SAFE_INTEGER])
 
@@ -127,7 +132,7 @@ export class Library extends EventTarget {
 
   async visit(info: PaperInfo): Promise<LibraryEntry> {
     const db = await this.open()
-    const tx = db.transaction('papers', 'readwrite')
+    const tx = db.transaction('papers', 'readwrite', writeOptions)
     const current = await tx.store.get(info.hash)
     const last = await tx.store.index('opened').openKeyCursor(null, 'prev')
     const pending = readPending(info.hash)
@@ -168,7 +173,7 @@ export class Library extends EventTarget {
 
   async link(hash: string, handle: FileSystemFileHandle | null) {
     const db = await this.open()
-    const tx = db.transaction(['papers', 'links'], 'readwrite')
+    const tx = db.transaction(['papers', 'links'], 'readwrite', writeOptions)
     const papers = tx.objectStore('papers')
     const links = tx.objectStore('links')
     const entry = await papers.get(hash)
@@ -189,7 +194,7 @@ export class Library extends EventTarget {
 
   async saveOcr(hash: string, page: number, lines: OcrLine[] | null) {
     const db = await this.open()
-    const tx = db.transaction(['papers', 'ocr'], 'readwrite')
+    const tx = db.transaction(['papers', 'ocr'], 'readwrite', writeOptions)
     const entry = await tx.objectStore('papers').getKey(hash)
     if (!entry) throw new Error('Paper removed from the library.')
     const store = tx.objectStore('ocr')
@@ -200,12 +205,13 @@ export class Library extends EventTarget {
   }
 
   async clearOcr(hash: string) {
-    await (await this.open()).delete('ocr', ocrRange(hash))
+    const tx = (await this.open()).transaction('ocr', 'readwrite', writeOptions)
+    await Promise.all([tx.store.delete(ocrRange(hash)), tx.done])
   }
 
   async keep(hash: string, file: Blob | null) {
     const db = await this.open()
-    const tx = db.transaction(['papers', 'files'], 'readwrite')
+    const tx = db.transaction(['papers', 'files'], 'readwrite', writeOptions)
     const papers = tx.objectStore('papers')
     const files = tx.objectStore('files')
     const entry = await papers.get(hash)
@@ -219,7 +225,7 @@ export class Library extends EventTarget {
 
   async save(hash: string, before: Notebook, after: Notebook) {
     const db = await this.open()
-    const tx = db.transaction('papers', 'readwrite')
+    const tx = db.transaction('papers', 'readwrite', writeOptions)
     const entry = await tx.store.get(hash)
     if (!entry) throw new Error('Paper removed from the library.')
     await Promise.all([tx.store.put(applyChanges(entry, before, after)), tx.done])
@@ -227,7 +233,7 @@ export class Library extends EventTarget {
 
   async remove(hash: string) {
     const db = await this.open()
-    const tx = db.transaction(['papers', 'files', 'links', 'ocr'], 'readwrite')
+    const tx = db.transaction(['papers', 'files', 'links', 'ocr'], 'readwrite', writeOptions)
     await Promise.all([
       tx.objectStore('papers').delete(hash), tx.objectStore('files').delete(hash),
       tx.objectStore('links').delete(hash), tx.objectStore('ocr').delete(ocrRange(hash)), tx.done,

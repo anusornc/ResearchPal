@@ -1,3 +1,4 @@
+import { tablet } from '../shared/platform.ts'
 import { usePopup } from './usePopup.ts'
 import { BookOpen, ChevronDown, Compass, Download, FileText, FolderOpen, LibraryBig, ScanText, Settings2, ShieldCheck, Upload } from 'lucide-react'
 import { useLegal } from '../legal/LegalDialog.tsx'
@@ -33,7 +34,7 @@ export function Header({ paper, connected, choose, sample, configure, showLibrar
       {open && <div className="popup paper-options">
         <button onClick={() => { setOpen(false); choose() }}><FolderOpen/>Open another PDF</button>
         <button disabled={scanning} onClick={() => { setOpen(false); showOcr() }}><ScanText/>Recognize text (OCR)<span className="pro-badge">Pro</span></button>
-        <button onClick={() => { setOpen(false); download(paper.blob, paper.name) }}><Download/>Download original PDF</button>
+        <button onClick={() => { setOpen(false); download(paper.blob, paper.name) }}><Download/>{tablet ? 'Share original PDF' : 'Download original PDF'}</button>
         <button onClick={() => { setOpen(false); importBackup() }}><Upload/>Import backup</button>
         {paper.sample !== 'paper' && <button onClick={() => { setOpen(false); sample('paper') }}><BookOpen/>Open sample paper</button>}
         {paper.sample !== 'scan' && <button onClick={() => { setOpen(false); sample('scan') }}><ScanText/>Open scanned sample</button>}

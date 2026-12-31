@@ -1,10 +1,46 @@
 # ResearchPal
 
-Read a PDF at your own pace or follow a guided review. Highlight a passage to see an explanation beside the paper, save your own thoughts and bookmark key pages. ResearchPal is a local, single-user TypeScript application built with React, PDF.js and a Node.js server. Reading guides, notebooks, read-aloud playback and local text recognition (OCR) work without an API key. AI explanations use your own provider key.
+Read a PDF at your own pace or follow a guided review. Highlight a passage to see an explanation beside the paper, save your own thoughts and bookmark key pages. ResearchPal runs locally on [iPad and Android tablets](#run-on-ipad-and-android-tablets), [macOS](#run-on-macos) and [in a browser](#start-locally-in-a-browser). All versions share a TypeScript reader built with React and PDF.js. Reading guides, notebooks, read-aloud playback and local text recognition (OCR) work without an API key. AI explanations use your own provider key.
 
 [Free use and commercial licensing](#license-and-commercial-use)
 
 ![ResearchPal showing a yellow highlight in an example paper and its explanation](docs/reader.png)
+
+## Run on iPad and Android tablets
+
+The Capacitor apps bundle the reader, PDF assets and Thai and English OCR models. After installation, you can read offline without running a computer or a server.
+
+![ResearchPal on an Android tablet with the sample paper and explanation side by side](docs/android-tablet.png)
+
+- Tap **Open PDF** to choose a document with the system file picker. Pinch to zoom. With the highlighter active, drag a supported stylus across selectable text to highlight it. Pen input selects text and does not create freehand drawings.
+- Choose **Library → Keep PDF in this app** to reopen a local copy offline. Otherwise, you may need to choose the original PDF again. Read aloud requires an installed on-device voice for the selected language.
+- Each installation has a separate library. To move notes, export a JSON backup, open the same original PDF on the other device and select **Import backup**. Back up your work before uninstalling or clearing app data.
+- Exports open the system share sheet. Choose a destination you trust. The app removes temporary export files from its cache on the next cold start.
+
+### Build for Android
+
+Use Node.js 22.13 or newer, npm, JDK 21 and the Android SDK with platform 36 and platform tools. Set `ANDROID_HOME` and `JAVA_HOME` if your tools are outside the standard locations. Connect a tablet with USB debugging enabled or start a tablet emulator. The project targets Android API 36 and requires API 24 or later with Android System WebView 124 or newer.
+
+```sh
+npm ci
+npm run android:build
+adb install -r output/ResearchPal-debug.apk
+```
+
+The APK uses a local debug signature for testing. Keep the same signing key for upgrades. For development in Android Studio, run `npm run tablet:sync` and open the `android/` directory.
+
+### Build for iPad
+
+Use a Mac with full Xcode, Swift 6 and the iOS SDK. Choose an iPad simulator or a physical iPad running iPadOS 18 or later.
+
+```sh
+npm ci
+npm run ios:open
+```
+
+Select the **App** scheme in Xcode, choose the iPad destination and press **Run**. For a physical iPad, select your development team under **Signing & Capabilities** and use a bundle identifier registered to your team. The project uses Swift Package Manager.
+
+Both build commands run `npm run tablet:sync`. Repeat the sync after changing the TypeScript reader or plugins before building directly in either IDE. On macOS, `npm run tablet:webkit` validates the generated Swift package manifest and checks the synced reader, sample PDF and Thai OCR in an isolated Mac WebKit window using the iPad URL scheme. Test the native file picker, share sheet, pen and speech on the intended device.
 
 ## Run on macOS
 
@@ -150,7 +186,7 @@ The annotated copy has different file contents and opens as a separate paper. It
 
 ## Choose an AI provider
 
-[View the settings screen](docs/ai-settings.png). Model availability and charges depend on your provider account. Model IDs are editable. The five endpoints are fixed on the server.
+[View the settings screen](docs/ai-settings.png). Model availability and charges depend on your provider account. Model IDs are editable. The five endpoints are fixed in the shared provider adapters.
 
 | Provider | Initial model ID | API key | Request format |
 | --- | --- | --- | --- |
@@ -160,19 +196,19 @@ The annotated copy has different file contents and opens as a separate paper. It
 | OpenRouter | `openai/gpt-5-mini` | [Dashboard](https://openrouter.ai/settings/keys) | [Chat completions](https://openrouter.ai/docs/api/reference/overview) |
 | ThaiLLM | `pathumma-thaillm-qwen3-8b-think-3.0.0` | [ThaiLLM Playground](https://playground.thaillm.or.th/) | Chat completions over HTTPS |
 
-For Thai explanations, select [**AI settings → ThaiLLM**](docs/thaillm.png), paste your key into **API key**, set **Explanation language** to **Thai**, allow sharing with ThaiLLM and save. The local server uses `https://thaillm.or.th/api/v1/chat/completions` with bearer authentication, `max_tokens` of 2048 and `temperature` of 0.3. The reader displays the final answer and drops separately marked thinking text.
+For Thai explanations, select [**AI settings → ThaiLLM**](docs/thaillm.png), paste your key into **API key**, set **Explanation language** to **Thai**, allow sharing with ThaiLLM and save. ResearchPal uses `https://thaillm.or.th/api/v1/chat/completions` with bearer authentication, `max_tokens` of 2048 and `temperature` of 0.3. The reader displays the final answer and drops separately marked thinking text.
 
 With Thai selected, ResearchPal gives ThaiLLM instructions in Thai even when you highlight an English passage. If the final reply has no Thai text, your highlight stays available and the app offers **Try again**. A retry sends a new provider request only when you choose it.
 
-Accepting the reader terms leaves AI off. You grant permission separately for the selected provider in this tab. Changing providers or replacing an active key requires a fresh choice. **Auto-explain** starts off each time you connect, even if an older version saved it as on. **Forget key** disconnects the provider.
+Accepting the reader terms leaves AI off. You grant permission separately for the selected provider in the current session. Changing providers or replacing an active key requires a fresh choice. **Auto-explain** starts off each time you connect, even if an older version saved it as on. **Forget key** disconnects the provider.
 
-**Save settings** keeps the key in the current tab. It does not perform a paid validation call. If the first request is rejected, check your key, the model ID, account access and quota, then retry the saved highlight.
+**Save settings** keeps the key in memory for the current session. It does not perform a paid validation call. If the first request is rejected, check your key, the model ID, account access and quota, then retry the saved highlight.
 
 ## Privacy and scope
 
-- Read aloud sends text to an on-device voice through the browser. ResearchPal stores only the voice choice and playback speed as speech preferences. It does not record audio or send text to a speech provider.
+- Read aloud sends text to an on-device voice through the browser or Android speech engine. ResearchPal stores only the voice choice and playback speed as speech preferences. It does not record audio or send text to a speech provider.
 - The browser renders the PDF locally. The app does not upload PDF bytes, the filename, other pages or your whole notebook. A request includes the selected text, the optional current question, model and language preferences. Each question uses the selected passage independently.
-- The key travels through the local server in a request header and is forwarded over HTTPS to the chosen provider. It is never written by the app to the notes, browser storage, project files or server logs. **Forget key**, closing the tab or reloading clears it. Switch providers to enter a different key.
+- On macOS and in a browser, the key travels through the local server in a request header and is forwarded over HTTPS to the chosen provider. Tablet apps send requests directly to that provider over HTTPS. ResearchPal keeps the key out of notes, persistent storage and logs. **Forget key**, ending the session or reloading clears it. Putting a tablet app in the background may keep its session alive.
 - The provider can process submitted text according to its own policy. For confidential work, check permission to share excerpts. Use manual mode or leave the key unset if you need to read offline.
 - The browser keeps file links locally, separate from notebook exports. ResearchPal requests read access only to files you choose. A short-lived browser worker can hold the active file link across a refresh, or temporarily hold the selected file when linking is unavailable. The tab’s history entry stores the paper identifier and a random reference to that worker.
 - The library uses IndexedDB for notebooks, file links, optional PDF copies and any OCR text you choose to remember. Local storage holds preferences, reading positions, the last paper identifier and a temporary record of pending changes until a write completes. Existing highlights from the earlier local-storage format migrate when you open the same PDF. No SQLite installation is needed.
@@ -188,6 +224,8 @@ Accepting the reader terms leaves AI off. You grant permission separately for th
 | Path | Responsibility |
 | --- | --- |
 | `src/reader/` | PDF.js rendering, selections, search, on-device speech, guide templates, section and line recognition, library, bookmarks, backups and PDF export |
+| `src/tablet/`, `ios/`, `android/` | Tablet transport, file sharing, native projects and Android on-device speech |
+| `macos/`, `scripts/macos.ts` | AppKit window, file handling and bundled loopback server |
 | `src/ocr/` | Browser worker, OpenThai detection and decoding, region selection, progress, corrections and optional local persistence |
 | `src/components/` | Reader header, guide chooser and prompts, library, assistant, notebook, language selection and key entry |
 | `src/legal/` | English and Thai terms, privacy disclosures, license downloads and versioned local acceptance |

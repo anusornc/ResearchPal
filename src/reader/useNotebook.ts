@@ -1,3 +1,4 @@
+import { randomId } from './identifiers.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { providers, type Settings } from '../shared/contracts.ts'
 import { sameMark, type MarkColor, type Note, type Passage } from './annotations.ts'
@@ -106,14 +107,17 @@ export function useNotebook(initial: LibraryEntry, available: boolean, message: 
     const set = (state: RequestState) => setStates(old => ({ ...old, [note.id]: state }))
     set({ loading: true, question })
     try {
-      const res = await fetch('/api/explain', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-        body: JSON.stringify({ passage: note.text, provider, model, language, question }),
-        signal: controller.signal,
-        cache: 'no-store',
-        redirect: 'error',
-      })
+      const body = { passage: note.text, provider, model, language, question }
+      const res = import.meta.env.MODE === 'tablet'
+        ? await (await import('../tablet/native.ts')).explainOnDevice(body, key, controller.signal)
+        : await fetch('/api/explain', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+          body: JSON.stringify(body),
+          signal: controller.signal,
+          cache: 'no-store',
+          redirect: 'error',
+        })
       const result = await res.json()
       if (controller.signal.aborted) return
       if (!res.ok || typeof result.answer !== 'string' || !result.answer.trim()) {
@@ -127,7 +131,7 @@ export function useNotebook(initial: LibraryEntry, available: boolean, message: 
         : { ...old, answer, source })
       set({})
     } catch {
-      if (!controller.signal.aborted) set({ error: 'Could not reach the local server. Check that ResearchPal is running.', question })
+      if (!controller.signal.aborted) set({ error: 'Could not reach the explanation service. Please try again.', question })
     } finally {
       if (pending.current.get(note.id) === controller) pending.current.delete(note.id)
     }
@@ -135,7 +139,7 @@ export function useNotebook(initial: LibraryEntry, available: boolean, message: 
 
   function highlight(selection: Passage, color: MarkColor, config: Settings) {
     const existing = notes.find(item => sameMark(item, selection))
-    const note: Note = existing ?? { ...selection, id: crypto.randomUUID(), color, followUps: [] }
+    const note: Note = existing ?? { ...selection, id: randomId(), color, followUps: [] }
     if (!existing) setNotes(old => [...old, note])
     setActive(note.id)
     if (!existing && config.auto && config.key) void explain(note, config)

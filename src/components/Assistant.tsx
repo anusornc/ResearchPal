@@ -1,3 +1,4 @@
+import { storagePlace } from '../shared/platform.ts'
 import { useEffect, useRef, useState } from 'react'
 import {
   AlignLeft, ArrowUp, Bookmark, BookOpen, Check, ChevronDown, Compass, Copy, Ellipsis,
@@ -200,7 +201,7 @@ export function Assistant(props: AssistantProps) {
         : <div className="empty-panel">
           <div><Highlighter size={26}/></div>
           <h2>Highlight a passage</h2>
-          <p>Drag across a line in the PDF to highlight it. {settings.key && settings.auto ? 'An explanation will appear here automatically.' : 'Your highlights stay in this browser.'}</p>
+          <p>Drag across a line in the PDF to highlight it. {settings.key && settings.auto ? 'An explanation will appear here automatically.' : 'Your highlights stay in ' + storagePlace + '.'}</p>
           {notes.length > 0 && <button className="text-button" onClick={() => setTab('highlights')}>Browse saved highlights</button>}
           {!props.guide && <button className="text-button" onClick={props.showGuides}><Compass size={16}/>Choose a reading guide</button>}
           {!settings.key && <button className="button secondary" onClick={props.configure}><KeyRound/>Set up AI</button>}

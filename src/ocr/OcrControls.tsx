@@ -1,3 +1,4 @@
+import { storagePlace } from '../shared/platform.ts'
 import { useEffect, useRef, useState } from 'react'
 import { Files, FileText, LoaderCircle, LockKeyhole, Scan, ScanText, X } from 'lucide-react'
 import { IconButton } from '../components/Controls.tsx'
@@ -37,7 +38,7 @@ function OcrDialog({ ocr, page, paper, review }: Props & { review: () => void })
       </div>
       {confirm ? <>
         <div className="dialog-fields">
-          <p>Remove all recognized lines and corrections for this paper from this browser? Your original PDF, highlights, notes and explanations will stay.</p>
+          <p>Remove all recognized lines and corrections for this paper from {storagePlace}? Your original PDF, highlights, notes and explanations will stay.</p>
           {error && <p role="alert">Could not clear saved text. Please retry.</p>}
         </div>
         <footer>
@@ -48,7 +49,7 @@ function OcrDialog({ ocr, page, paper, review }: Props & { review: () => void })
         <div className="dialog-fields">
           <p><strong>OpenThai 2.2 OCR Text</strong> makes printed Thai and English selectable in scanned pages and images.</p>
           {ready && <div className="ocr-current">
-            <span>Page {page} · {ocr.saved.has(page) ? 'Saved in this browser' : 'This session'}</span>
+            <span>Page {page} · {ocr.saved.has(page) ? 'Saved in ' + storagePlace : 'This session'}</span>
             <button type="button" className="text-button" onClick={review}>Review text</button>
           </div>}
           <fieldset>
@@ -68,9 +69,9 @@ function OcrDialog({ ocr, page, paper, review }: Props & { review: () => void })
           </fieldset>
           {ocr.available && <label className="ocr-keep">
             <input type="checkbox" checked={keep || alreadySaved} disabled={alreadySaved} onChange={e => setKeep(e.target.checked)}/>
-            Remember recognized text in this browser
+            Remember recognized text in {storagePlace}
           </label>}
-          <div className="privacy"><LockKeyhole size={16}/><span>Runs in this browser without an API key. Your PDF and page images stay on this device.</span></div>
+          <div className="privacy"><LockKeyhole size={16}/><span>Runs in {storagePlace} without an API key. Your PDF and page images stay on this device.</span></div>
           <small>Check names and numbers against the scan. Handwriting and equations may be misread.</small>
         </div>
         <footer>

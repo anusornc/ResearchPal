@@ -1,3 +1,4 @@
+import { randomId } from './identifiers.ts'
 import { z } from 'zod'
 import { providers, requestSchema, type Settings } from '../shared/contracts.ts'
 import { noteSchema, type Note } from './annotations.ts'
@@ -79,7 +80,7 @@ export function removeLegacyNotes(hash: string) {
 }
 
 export function savePending(hash: string, before: Notebook, after: Notebook) {
-  const id = crypto.randomUUID()
+  const id = randomId()
   const change = pendingSchema.parse({ id, before, after })
   return write(pendingKey(hash), change) ? id : undefined
 }

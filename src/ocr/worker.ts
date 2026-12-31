@@ -6,7 +6,7 @@ import { canonicalText, decode, lineBoxes, type OcrLine } from './model.ts'
 import type { Rect } from '../reader/annotations.ts'
 
 env.wasm.numThreads = 1
-env.wasm.wasmPaths = { wasm: new URL(wasm, location.origin).href }
+env.wasm.wasmPaths = { wasm: new URL(wasm, location.href).href }
 const models = new Map<string, Promise<InferenceSession>>()
 let alphabet: string[] | undefined
 
@@ -19,7 +19,7 @@ async function dictionary() {
 }
 
 async function infer(name: 'det' | 'rec' | 'rec2' | 'judge9', pixels: Float32Array, shape: number[]) {
-  if (!models.has(name)) models.set(name, InferenceSession.create(location.origin + '/ocr/' + name + '.onnx', {
+  if (!models.has(name)) models.set(name, InferenceSession.create(new URL('/ocr/' + name + '.onnx', location.href).href, {
     executionProviders: ['wasm'], enableCpuMemArena: false, enableMemPattern: false,
   }))
   const session = (await models.get(name))!

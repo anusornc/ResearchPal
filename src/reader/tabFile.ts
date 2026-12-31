@@ -1,3 +1,4 @@
+import { randomId } from './identifiers.ts'
 // A history entry points to its own in-memory worker. Other reading tabs
 // should not be able to change which paper this entry reopens.
 interface TabPaper { hash: string, token?: string }
@@ -20,7 +21,7 @@ export function rememberTab(hash?: string, source?: File | FileSystemFileHandle)
   const item: TabPaper | undefined = hash ? { hash } : undefined
   try {
     if (item && source && typeof SharedWorker !== 'undefined') {
-      const token = crypto.randomUUID()
+      const token = randomId()
       active = connect(token)
       active.onerror = event => event.preventDefault()
       active.port.postMessage(source)

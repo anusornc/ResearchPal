@@ -1,3 +1,4 @@
+import { tablet } from '../shared/platform.ts'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { ExternalLink, Eye, EyeOff, KeyRound, LockKeyhole, Settings2, X } from 'lucide-react'
 import { languages, modelId, providerIds, providers, validKey, type Provider, type Settings } from '../shared/contracts.ts'
@@ -80,7 +81,7 @@ export function SettingsDialog({ initial, pending, close, save }: SettingsProps)
               onChange={e => setKey(e.target.value)} />
             <IconButton label={revealed ? 'Hide API key' : 'Show API key'} onClick={() => setRevealed(!revealed)}>{revealed ? <EyeOff size={16}/> : <Eye size={16}/>}</IconButton>
           </div>
-          <small>Kept in this tab until you reload or close it.</small>
+          <small>{tablet ? 'Kept in memory. Use Forget key before leaving the app to disconnect.' : 'Kept in this tab until you reload or close it.'}</small>
         </div>
         <label className="field">Model ID
           <input value={settings.model} spellCheck={false} placeholder={providers[settings.provider].model} onChange={e => setSettings({ ...settings, model: e.target.value })}/>

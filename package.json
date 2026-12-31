@@ -22,10 +22,21 @@
     "sample:scan": "node --experimental-strip-types scripts/scan.ts",
     "macos:build": "npm run build && node --experimental-strip-types scripts/macos.ts",
     "macos:smoke": "npm run macos:build -- --smoke",
-    "macos:open": "open output/ResearchPal.app"
+    "macos:open": "open output/ResearchPal.app",
+    "tablet:build": "npm run typecheck && vite build --mode tablet --config vite.tablet.ts",
+    "tablet:sync": "npm run tablet:build && cap sync",
+    "android:build": "npm run tablet:sync && node --experimental-strip-types scripts/android.ts",
+    "ios:open": "npm run tablet:sync && cap open ios",
+    "tablet:webkit": "npm run tablet:sync && swift package --package-path ios/App/CapApp-SPM dump-package > /dev/null && swift -swift-version 6 scripts/TabletWebKit.swift"
   },
   "dependencies": {
+    "@capacitor/android": "8.7.2",
+    "@capacitor/core": "8.7.2",
+    "@capacitor/filesystem": "8.1.7",
+    "@capacitor/ios": "8.7.2",
+    "@capacitor/share": "8.0.4",
     "@fontsource-variable/inter": "6.0.0",
+    "@noble/hashes": "2.5.1",
     "idb": "8.0.4",
     "lucide-react": "1.96.0",
     "onnxruntime-web": "1.31.1",
@@ -37,6 +48,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.7.2",
     "@playwright/test": "1.66.1",
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",

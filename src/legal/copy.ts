@@ -1,17 +1,19 @@
+import { tablet } from '../shared/platform.ts'
+
 export const commercialUrl = 'https://github.com/anusornc/ResearchPal/issues/new?title=Commercial+license+inquiry&body=I+would+like+to+discuss+a+commercial+license+for+ResearchPal.+How+can+we+continue+privately%3F'
 
 export const text = {
   en: {
-    sharingInfo: 'Your local server forwards each request using your key. Notes stay here. Provider charges may apply.',
-    allow: (provider: string) => 'I allow this tab to send selected passages and questions to ' + provider + ' for explanations.',
-    connected: (provider: string) => 'Sharing with ' + provider + ' is enabled for this tab. Choose Forget key to disconnect.',
+    sharingInfo: 'ResearchPal sends each request using your key. Notes stay here. Provider charges may apply.',
+    allow: (provider: string) => 'I allow ' + (tablet ? 'this app' : 'this tab') + ' to send selected passages and questions to ' + provider + ' for explanations.',
+    connected: (provider: string) => 'Sharing with ' + provider + ' is enabled for ' + (tablet ? 'this session' : 'this tab') + '. Choose Forget key to disconnect.',
     title: 'Welcome to ResearchPal',
     intro: 'A few things to know before you start reading.',
     free: 'Free for noncommercial use',
     freeInfo: 'Schools, universities and public research organizations can also use ResearchPal for free.',
     commercial: 'Commercial licensing',
     local: 'Your PDF stays on this device',
-    localInfo: 'Highlights, notes and bookmarks stay in this browser. Export a backup before clearing your browser data.',
+    localInfo: tablet ? 'Highlights, notes and bookmarks stay in this app. Export backups before deleting app data.' : 'Highlights, notes and bookmarks stay in this browser. Export a backup before clearing your browser data.',
     ai: 'AI is optional',
     aiInfo: 'Your provider receives the passages and questions you send. Check AI answers against the paper.',
     agree: 'I agree to the Terms of Use and the applicable software license.',
@@ -30,9 +32,10 @@ export const text = {
       ['License and attribution', 'The full software license defines the grant, conditions, redistribution requirements, warranty disclaimer and limits of liability. Pass along the terms or their URL and the required notice when sharing copies. Third-party components keep their own licenses.'],
     ],
     privacy: [
+      ...(tablet ? [['Tablet storage and sharing', 'This app uses a built-in browser with its own storage. In this policy, a tab means the current reader session. Backgrounding the app may keep the session and key alive. Use Forget key to disconnect. Exports create a temporary copy in the app cache for the system share sheet. ResearchPal clears the export cache at the next app startup. Copies you save or share are separate.']] : []),
       ['Local reading', 'The browser opens your PDF, runs OCR and uses on-device voices. No ResearchPal account is required. ResearchPal does not collect analytics or send a copy of your PDF, your notebook or your acceptance to the developer.'],
       ['Stored in this browser', 'Browser storage keeps the terms and license versions, acceptance time and language, preferences, paper names, file identifiers, reading positions, highlights, questions, replies, notes and bookmarks. It can also keep file links and, if you choose, PDF copies and recognized text. A temporary browser worker may hold a file across refreshes.'],
-      ['When you choose AI', 'For each explanation the local server forwards the selected text, your question if any, the model, language and your API key to the provider you choose. Auto-explain sends new highlights automatically when switched on with a key. The provider may charge you and may retain or process requests abroad under its own policies. Avoid sending confidential or personal information without permission.'],
+      ['When you choose AI', 'For each explanation ResearchPal sends the selected text, your question if any, the model, language and your API key to the provider you choose. Auto-explain sends new highlights automatically when switched on with a key. The provider may charge you and may retain or process requests abroad under its own policies. Avoid sending confidential or personal information without permission.'],
       ['Your controls', 'Read without a key, turn off Auto-explain or use Forget key in AI settings. ResearchPal keeps the key in tab memory until you remove it, switch providers, reload or close the tab. This does not erase requests already received by a provider.'],
       ['Retention and deletion', 'Local records are not encrypted by ResearchPal. Anyone with access to your browser profile may see them. Export backups first. Manage papers and saved copies in Library, or clear this site’s browser data to remove local records, including acceptance. Your original PDF and downloaded exports are separate. The browser may also evict local data.'],
     ],
@@ -45,16 +48,16 @@ export const text = {
     inventory: 'Dependency inventory', runtime: 'ONNX Runtime notices', ownNotice: 'ResearchPal attribution',
   },
   th: {
-    sharingInfo: 'เซิร์ฟเวอร์ในเครื่องส่งคำขอโดยใช้คีย์ของคุณ บันทึกส่วนตัวอยู่ในเบราว์เซอร์ ผู้ให้บริการอาจคิดค่าบริการ',
-    allow: (provider: string) => 'ฉันอนุญาตให้แท็บนี้ส่งข้อความที่เลือกและคำถามไปยัง ' + provider + ' เพื่อขอคำอธิบาย',
-    connected: (provider: string) => 'แท็บนี้ได้รับอนุญาตให้ส่งข้อความไปยัง ' + provider + ' แล้ว เลือก Forget key เพื่อยกเลิกการเชื่อมต่อ',
+    sharingInfo: 'ResearchPal ส่งคำขอโดยใช้คีย์ของคุณ บันทึกส่วนตัวอยู่ในอุปกรณ์นี้ ผู้ให้บริการอาจคิดค่าบริการ',
+    allow: (provider: string) => 'ฉันอนุญาตให้' + (tablet ? 'แอปนี้' : 'แท็บนี้') + 'ส่งข้อความที่เลือกและคำถามไปยัง ' + provider + ' เพื่อขอคำอธิบาย',
+    connected: (provider: string) => (tablet ? 'แอปนี้' : 'แท็บนี้') + 'ได้รับอนุญาตให้ส่งข้อความไปยัง ' + provider + ' แล้ว เลือก Forget key เพื่อยกเลิกการเชื่อมต่อ',
     title: 'ยินดีต้อนรับสู่ ResearchPal',
     intro: 'สิ่งที่ควรทราบก่อนเริ่มอ่านบทความ',
     free: 'ใช้ฟรีสำหรับงานที่ไม่ใช่เชิงพาณิชย์',
     freeInfo: 'โรงเรียน มหาวิทยาลัย และองค์กรวิจัยภาครัฐสามารถใช้ ResearchPal ได้ฟรีเช่นกัน',
     commercial: 'ขอสิทธิ์ใช้งานเชิงพาณิชย์',
     local: 'ไฟล์ PDF อยู่ในอุปกรณ์ของคุณ',
-    localInfo: 'ไฮไลต์ บันทึก และที่คั่นหน้าจะเก็บไว้ในเบราว์เซอร์นี้ ควรส่งออกข้อมูลสำรองก่อนล้างข้อมูลเบราว์เซอร์',
+    localInfo: tablet ? 'ไฮไลต์ บันทึก และที่คั่นหน้าจะเก็บไว้ในแอปนี้ ควรส่งออกข้อมูลสำรองก่อนลบข้อมูลแอป' : 'ไฮไลต์ บันทึก และที่คั่นหน้าจะเก็บไว้ในเบราว์เซอร์นี้ ควรส่งออกข้อมูลสำรองก่อนล้างข้อมูลเบราว์เซอร์',
     ai: 'เลือกใช้ AI ได้ตามต้องการ',
     aiInfo: 'ผู้ให้บริการจะได้รับข้อความและคำถามที่คุณส่ง โปรดตรวจสอบคำตอบของ AI กับบทความต้นฉบับ',
     agree: 'ฉันยอมรับข้อกำหนดการใช้งานและสัญญาอนุญาตให้ใช้ซอฟต์แวร์ที่เกี่ยวข้อง',
@@ -73,9 +76,10 @@ export const text = {
       ['สิทธิ์และการแสดงที่มา', 'สัญญาฉบับเต็มระบุสิทธิ์ เงื่อนไขการแจกจ่าย การไม่รับประกัน และข้อจำกัดความรับผิด เมื่อแจกจ่ายสำเนาต้องส่งต่อข้อกำหนดหรือ URL พร้อมข้อความแสดงที่มาที่กำหนด ส่วนประกอบของบุคคลภายนอกใช้สัญญาอนุญาตของแต่ละราย'],
     ],
     privacy: [
+      ...(tablet ? [['การจัดเก็บและแชร์บนแท็บเล็ต', 'แอปนี้ใช้เบราว์เซอร์ในตัวที่มีพื้นที่เก็บข้อมูลแยกต่างหาก แท็บในนโยบายนี้หมายถึงรอบการใช้งานปัจจุบัน การสลับไปใช้แอปอื่นอาจยังเก็บคีย์ไว้ในหน่วยความจำ เลือก Forget key เพื่อยกเลิกการเชื่อมต่อ เมื่อส่งออก แอปจะสร้างสำเนาชั่วคราวเพื่อแชร์ผ่านระบบและล้างแคชส่งออกเมื่อเริ่มแอปครั้งถัดไป สำเนาที่คุณบันทึกหรือแชร์แยกจากแคชนี้']] : []),
       ['อ่านบนอุปกรณ์ของคุณ', 'เบราว์เซอร์เปิด PDF ประมวลผล OCR และอ่านออกเสียงด้วยเสียงในอุปกรณ์ ไม่ต้องมีบัญชี ResearchPal โปรแกรมไม่เก็บสถิติการใช้งานและไม่ส่งสำเนา PDF สมุดบันทึก หรือข้อมูลการยอมรับให้ผู้พัฒนา'],
       ['ข้อมูลที่เก็บในเบราว์เซอร์', 'เบราว์เซอร์เก็บเวอร์ชันของข้อกำหนดและสัญญาอนุญาต เวลาและภาษาที่ใช้ยอมรับ การตั้งค่า ชื่อเอกสาร ตัวระบุไฟล์ ตำแหน่งที่อ่าน ไฮไลต์ คำถาม คำตอบ บันทึก และที่คั่นหน้า รวมถึงลิงก์ไปยังไฟล์ หากคุณเลือก โปรแกรมจะเก็บสำเนา PDF และข้อความจาก OCR ด้วย เบราว์เซอร์อาจพักไฟล์ไว้ชั่วคราวเพื่อเปิดต่อหลังโหลดหน้าใหม่'],
-      ['เมื่อเลือกใช้ AI', 'เซิร์ฟเวอร์ในเครื่องส่งข้อความที่เลือก คำถาม (ถ้ามี) รุ่นโมเดล ภาษา และ API key ไปยังผู้ให้บริการที่คุณเลือก เมื่อเปิด Auto-explain และใส่คีย์แล้ว ไฮไลต์ใหม่จะถูกส่งโดยอัตโนมัติ ผู้ให้บริการอาจคิดค่าบริการ เก็บข้อมูล หรือประมวลผลในต่างประเทศตามนโยบายของตน อย่าส่งข้อมูลส่วนบุคคลหรือข้อมูลลับโดยไม่ได้รับอนุญาต'],
+      ['เมื่อเลือกใช้ AI', 'ResearchPal ส่งข้อความที่เลือก คำถาม (ถ้ามี) รุ่นโมเดล ภาษา และ API key ไปยังผู้ให้บริการที่คุณเลือก เมื่อเปิด Auto-explain และใส่คีย์แล้ว ไฮไลต์ใหม่จะถูกส่งโดยอัตโนมัติ ผู้ให้บริการอาจคิดค่าบริการ เก็บข้อมูล หรือประมวลผลในต่างประเทศตามนโยบายของตน อย่าส่งข้อมูลส่วนบุคคลหรือข้อมูลลับโดยไม่ได้รับอนุญาต'],
       ['การควบคุมของคุณ', 'คุณอ่านโดยไม่ใส่คีย์ได้ ปิด Auto-explain หรือลบคีย์ด้วย Forget key ใน AI settings ได้ โปรแกรมเก็บคีย์ไว้ในหน่วยความจำของแท็บจนกว่าจะลบ เปลี่ยนผู้ให้บริการ โหลดหน้าใหม่ หรือปิดแท็บ การดำเนินการนี้ไม่ลบข้อมูลที่ผู้ให้บริการได้รับไปแล้ว'],
       ['การเก็บรักษาและการลบ', 'ResearchPal ไม่ได้เข้ารหัสข้อมูลในเบราว์เซอร์ ผู้ที่เข้าถึงโปรไฟล์เบราว์เซอร์ของคุณอาจเห็นข้อมูลได้ โปรดส่งออกข้อมูลสำรองก่อน จัดการเอกสารและสำเนาใน Library หรือล้างข้อมูลเว็บไซต์นี้เพื่อลบข้อมูลที่เก็บไว้รวมถึงการยอมรับข้อกำหนด ไฟล์ต้นฉบับและไฟล์ที่ส่งออกแยกจากข้อมูลนี้ เบราว์เซอร์อาจล้างข้อมูลเองได้'],
     ],
