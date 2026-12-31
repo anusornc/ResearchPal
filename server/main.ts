@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 import sirv from 'sirv'
 import { handleApi, isLocalHost } from './api.ts'
 
+const desktop = process.argv.includes('--desktop')
 const development = process.argv.includes('--dev')
 const port = Number(process.env.PORT ?? 5173)
 if (!development && !existsSync('dist/index.html')) throw new Error('Build the app first with npm run build.')
@@ -40,4 +41,14 @@ const serve = development
     })).middlewares
   : sirv('dist', { etag: true })
 
-server.listen(port, '127.0.0.1', () => console.log('ResearchPal is running at http://127.0.0.1:' + port))
+if (desktop) {
+  // The parent owns the only writer. EOF also covers a crash or force quit.
+  process.stdin.on('end', () => process.exit(0)).resume()
+}
+
+server.listen(port, '127.0.0.1', () => {
+  const address = server.address()
+  if (!address || typeof address === 'string') throw new Error('No local address')
+  const origin = 'http://127.0.0.1:' + address.port
+  console.log(desktop ? origin : 'ResearchPal is running at ' + origin)
+})

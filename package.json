@@ -19,7 +19,10 @@
     "licenses:refresh": "npm run licenses:check -- --write",
     "check": "npm run licenses:check && npm run test:coverage && npm run build && npm run test:e2e",
     "sample": "node --experimental-strip-types scripts/sample.ts",
-    "sample:scan": "node --experimental-strip-types scripts/scan.ts"
+    "sample:scan": "node --experimental-strip-types scripts/scan.ts",
+    "macos:build": "npm run build && node --experimental-strip-types scripts/macos.ts",
+    "macos:smoke": "npm run macos:build -- --smoke",
+    "macos:open": "open output/ResearchPal.app"
   },
   "dependencies": {
     "@fontsource-variable/inter": "6.0.0",

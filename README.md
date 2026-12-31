@@ -6,7 +6,33 @@ Read a PDF at your own pace or follow a guided review. Highlight a passage to se
 
 ![ResearchPal showing a yellow highlight in an example paper and its explanation](docs/reader.png)
 
-## Start locally
+## Run on macOS
+
+Double-click **ResearchPal.app** in `output/`, or copy the entire app to Applications. It runs on macOS 26 or later. The app includes its own Node runtime, PDF assets and OCR models. You can read offline without starting a server yourself.
+
+Choose **File → Open PDF…** (⌘O), drop a PDF in the reader, or use **Open With → ResearchPal** in Finder. Open one paper at a time. First launch waits for your decision on the terms before opening a document. With a paper open, press ⌘L for Library, ⌘F for Find in PDF or ⌘, for AI Settings. Exports use the macOS Save panel. Closing the reader window quits the app and its local server.
+
+The Swift AppKit window hosts the TypeScript reader in WKWebView. References to “this browser” in the reader mean the app’s private WebKit storage, separate from Safari and the web version. To transfer notes, export a JSON backup in the old reader, open the original PDF in the app and choose **Import backup**. WebKit may ask you to choose the original again on a later visit. To keep a copy, use **Library → Keep PDF in this browser**.
+
+The app uses a stable loopback origin on port 49181 to preserve the library across launches. If that port is busy, close the other instance or free the port. The app waits for its own bundled server to bind before loading the reader. PDF files go directly to WebKit through the file picker. Only explicit AI requests use the provider route, subject to the Auto-explain setting.
+
+### Build the Mac app
+
+Use macOS 26, Apple Command Line Tools with Swift 6 and the macOS 26 SDK, and Node.js 22.13 or newer with npm. Quit any running copy before rebuilding.
+
+```sh
+npm ci
+npm run macos:build
+npm run macos:open
+```
+
+The build downloads the official Node.js 24.24.0 archive for the build architecture to `tmp/`, verifies its SHA-256 checksum and bundles the executable and license. For an offline build after installing dependencies, keep the cached archive or set `RESEARCHPAL_NODE_ROOT` to a standalone Node distribution containing `bin/node` and `LICENSE`. A Homebrew binary linked against external libraries cannot serve as the bundled runtime.
+
+Run `npm run macos:smoke` in a GUI session to build and test a temporary copy on port 49182 with nonpersistent WebKit storage. It exercises consent, the sample text layer, the Library menu command, Finder’s document handler, bilingual OCR and a byte-for-byte PDF export. It supplies the test destination directly and leaves the standard Save panel for manual testing. It then builds the normal app without test code. Run `npm run check` for the full TypeScript and browser suite.
+
+The build is ad-hoc signed for local use. Public distribution requires separate Developer ID signing and notarization. The native sources are in `macos/` and the build script is `scripts/macos.ts`.
+
+## Start locally in a browser
 
 Use Node.js 22.13 or newer and npm. Node.js 24 LTS is a good choice.
 

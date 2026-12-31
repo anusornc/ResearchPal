@@ -12,6 +12,7 @@ import { Reader, type ReaderHandle } from './reader/Reader.tsx'
 import { useOcr } from './ocr/useOcr.ts'
 import { openWorkspace, type DocumentState, type OpenOptions } from './reader/openWorkspace.ts'
 import { droppedPdf, pickPdf, type SelectedPdf } from './reader/fileAccess.ts'
+import { desktopCommands, notifyDesktop } from './reader/desktop.ts'
 import { useNotebook } from './reader/useNotebook.ts'
 import { chooseGuide, updateGuide, type GuideId, type Progress } from './reader/guides.ts'
 import { readPreferences, savePreferences } from './reader/storage.ts'
@@ -56,6 +57,19 @@ function Workspace({ paper, entry, available, savedOcr, choose, removed, sample,
     return () => mq.removeEventListener('change', onChange)
   }, [])
 
+  useEffect(() => {
+    const remove = desktopCommands({
+      library: () => setShowLibrary(true),
+      settings: () => setDialog({}),
+      find: () => reader.current?.find(),
+    })
+    notifyDesktop('paper')
+    return () => {
+      remove()
+      notifyDesktop('empty')
+    }
+  }, [])
+
   function showNote(note: Note, jump = false) {
     book.setActive(note.id)
     setTab('explain')
@@ -96,6 +110,7 @@ function Workspace({ paper, entry, available, savedOcr, choose, removed, sample,
       if (file.size > 50 * 1024 * 1024) { message('Choose a backup smaller than 50 MB.'); return }
       void file.text().then(setIncoming).catch(() => message('Could not read this backup.'))
     }
+    notifyDesktop('json')
     input.click()
   }
   useEffect(() => {
@@ -243,7 +258,16 @@ export function App() {
     const waitForUpgrade = () => setBlocked(true)
     library.addEventListener('blocked', waitForUpgrade)
     void load({ startup: true, sample })
+    // AppKit supplies the selected URL directly to WebKit's file picker.
+    // Register only after first-use consent, including for Finder launches.
+    const openPdf = () => {
+      expected.current = undefined
+      input.current?.click()
+    }
+    const remove = desktopCommands({ open: openPdf })
+    notifyDesktop('ready')
     return () => {
+      remove()
       library.removeEventListener('blocked', waitForUpgrade)
       opening.current?.abort()
     }
@@ -294,7 +318,7 @@ export function App() {
         if (selection) openFile(selection, previous?.hash)
       })
     }}>
-    <input ref={input} type="file" hidden accept=".pdf,application/pdf" aria-label="Choose PDF file"
+    <input ref={input} type="file" hidden onClick={() => notifyDesktop('pdf')} accept=".pdf,application/pdf" aria-label="Choose PDF file"
       onChange={e => {
         const file = e.target.files?.[0]
         if (file) openFile({ file }, expected.current)
