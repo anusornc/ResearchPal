@@ -3,6 +3,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { notebookSchema, type Identity, type Notebook } from './notebook.ts'
 import type { Progress } from './guides.ts'
 import type { Sample } from './pdf.ts'
+import { forgetMacFile, type PdfLink } from './macFiles.ts'
 import type { OcrLine } from '../ocr/model.ts'
 import { clearPending, forgetPaper, readNotes, readPending, removeLegacyNotes, savePending } from './storage.ts'
 
@@ -12,7 +13,7 @@ export interface LibraryEntry extends PaperInfo, Notebook { openedAt: number, ke
 interface LibraryDB extends DBSchema {
   papers: { key: string, value: LibraryEntry, indexes: { opened: number } }
   files: { key: string, value: Blob }
-  links: { key: string, value: FileSystemFileHandle }
+  links: { key: string, value: PdfLink }
   ocr: { key: [string, number], value: { page: number, lines: OcrLine[] } }
 }
 
@@ -105,6 +106,9 @@ export class Library extends EventTarget {
   // Retain handles used by this tab, never their file bytes. Re-read IndexedDB
   // for each open so moving or forgetting a link in another tab takes effect.
   private readonly liveLinks = new Map<string, FileSystemFileHandle>()
+  // A plain file input cannot grant a durable link. Keep its File reference
+  // while this reader is open, without writing a PDF copy to IndexedDB.
+  private readonly sessionFiles = new Map<string, File>()
   constructor(name: string) { super(); this.name = name }
 
   private open() {
@@ -163,28 +167,40 @@ export class Library extends EventTarget {
     return (await this.open()).get('files', hash)
   }
 
+  rememberFile(hash: string, file: File) {
+    this.sessionFiles.set(hash, file)
+  }
+
+  sessionFile(hash: string) {
+    return this.sessionFiles.get(hash)
+  }
+
   // Keep capabilities out of notebooks, backups and the PDF copy store.
   async original(hash: string) {
     const handle = await (await this.open()).get('links', hash)
-    if (handle) this.liveLinks.set(hash, handle)
+    if (handle?.kind === 'file') this.liveLinks.set(hash, handle)
     else this.liveLinks.delete(hash)
     return handle
   }
 
-  async link(hash: string, handle: FileSystemFileHandle | null) {
+  async link(hash: string, handle: PdfLink | null) {
     const db = await this.open()
     const tx = db.transaction(['papers', 'links'], 'readwrite', writeOptions)
     const papers = tx.objectStore('papers')
     const links = tx.objectStore('links')
-    const entry = await papers.get(hash)
+    const [entry, previous] = await Promise.all([papers.get(hash), links.get(hash)])
     if (!entry) throw new Error('Paper removed from the library.')
     await Promise.all([
       handle ? links.put(handle, hash) : links.delete(hash),
       papers.put({ ...entry, linked: !!handle }),
       tx.done,
     ])
-    if (handle) this.liveLinks.set(hash, handle)
+    if (handle?.kind === 'file') this.liveLinks.set(hash, handle)
     else this.liveLinks.delete(hash)
+    this.sessionFiles.delete(hash)
+    if (previous?.kind === 'mac-pdf' && (handle?.kind !== 'mac-pdf' || handle.id !== previous.id)) {
+      await forgetMacFile(previous)
+    }
   }
 
   async ocr(hash: string) {
@@ -221,6 +237,7 @@ export class Library extends EventTarget {
       papers.put({ ...entry, kept: !!file }),
       tx.done,
     ])
+    this.sessionFiles.delete(hash)
   }
 
   async save(hash: string, before: Notebook, after: Notebook) {
@@ -234,12 +251,15 @@ export class Library extends EventTarget {
   async remove(hash: string) {
     const db = await this.open()
     const tx = db.transaction(['papers', 'files', 'links', 'ocr'], 'readwrite', writeOptions)
+    const previous = await tx.objectStore('links').get(hash)
     await Promise.all([
       tx.objectStore('papers').delete(hash), tx.objectStore('files').delete(hash),
       tx.objectStore('links').delete(hash), tx.objectStore('ocr').delete(ocrRange(hash)), tx.done,
     ])
     this.liveLinks.delete(hash)
+    this.sessionFiles.delete(hash)
     forgetPaper(hash)
+    await forgetMacFile(previous)
   }
 }
 

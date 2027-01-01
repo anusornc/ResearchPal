@@ -9,11 +9,12 @@ import { IconButton, Switch } from './Controls.tsx'
 interface SettingsProps {
   initial: Settings
   pending: boolean
+  forGuide?: boolean
   close: () => void
   save: (s: Settings) => void
 }
 
-export function SettingsDialog({ initial, pending, close, save }: SettingsProps) {
+export function SettingsDialog({ initial, pending, forGuide, close, save }: SettingsProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [settings, setSettings] = useState(initial)
   const [revealed, setRevealed] = useState(false)
@@ -64,6 +65,7 @@ export function SettingsDialog({ initial, pending, close, save }: SettingsProps)
         <IconButton label="Close settings" onClick={close}><X size={19}/></IconButton>
       </div>
       <div className="dialog-fields">
+        {forGuide && <p className="skim-setup">Set up AI to skim a paper. You’ll choose which pages to share before the guide starts.</p>}
         <label className="field">AI provider
           <select value={settings.provider} onChange={e => setProvider(e.target.value as Provider)}>
             {providerIds.map(id => <option value={id} key={id}>{providers[id].name}</option>)}
@@ -92,7 +94,7 @@ export function SettingsDialog({ initial, pending, close, save }: SettingsProps)
           </select>
         </label>
         <div className="auto-field">
-          <div><strong>Auto-explain</strong><small>Explain each new highlight automatically.</small></div>
+          <div><strong>Auto-explain</strong><small>Explain passages you highlight by hand.</small></div>
           <Switch label="Auto-explain" checked={settings.auto} onChange={auto => setSettings({ ...settings, auto })}/>
         </div>
         <div className="privacy" lang={language}><LockKeyhole size={16}/><div>
@@ -107,7 +109,7 @@ export function SettingsDialog({ initial, pending, close, save }: SettingsProps)
       <footer>
         {initial.key && <button type="button" className="text-button danger" onClick={() => save({ ...initial, key: '', auto: false })}>Forget key</button>}
         <button type="button" className="button secondary" onClick={close}>Cancel</button>
-        <button type="submit" className="button primary" disabled={!connected && !allowed}>{pending ? 'Save & explain' : 'Save settings'}</button>
+        <button type="submit" className="button primary" disabled={!connected && !allowed}>{forGuide ? 'Save & continue' : pending ? 'Save & explain' : 'Save settings'}</button>
       </footer>
     </form>
   </dialog>

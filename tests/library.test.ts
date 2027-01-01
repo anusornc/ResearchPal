@@ -210,3 +210,46 @@ it('links an existing version 2 paper without changing the notebook or keeping a
   expect(await updated.original('a')).toBeUndefined()
   await expect(updated.link('a', handle)).rejects.toThrow('removed')
 })
+
+it('keeps file-input selections available only in this session and releases them on removal', async () => {
+  const file = new File(['first'], paper.name)
+  const name = crypto.randomUUID()
+  const current = new Library(name)
+  await current.visit(paper)
+  current.rememberFile(paper.hash, file)
+  expect(current.sessionFile(paper.hash)).toBe(file)
+  expect(new Library(name).sessionFile(paper.hash)).toBeUndefined()
+  expect(await current.file(paper.hash)).toBeUndefined()
+  await current.keep(paper.hash, file)
+  await current.keep(paper.hash, null)
+  expect(current.sessionFile(paper.hash)).toBeUndefined()
+  current.rememberFile(paper.hash, file)
+  await current.remove(paper.hash)
+  expect(current.sessionFile(paper.hash)).toBeUndefined()
+})
+
+it('keeps Mac link IDs separate from library metadata and retires them on replacement, unlink and delete', async () => {
+  const postMessage = vi.fn(async () => true)
+  vi.stubGlobal('window', { webkit: { messageHandlers: { researchPalFiles: { postMessage } } } })
+  try {
+    await db.visit(paper)
+    const original = { kind: 'mac-pdf', id: crypto.randomUUID() } as const
+    const moved = { kind: 'mac-pdf', id: crypto.randomUUID() } as const
+    const later = { kind: 'mac-pdf', id: crypto.randomUUID() } as const
+    await db.link('a', original)
+    expect(await db.original('a')).toEqual(original)
+    expect(await db.file('a')).toBeUndefined()
+    expect(JSON.stringify(await db.recent())).not.toContain(original.id)
+    await db.link('a', original)
+    expect(postMessage).not.toHaveBeenCalled()
+    await db.link('a', moved)
+    await db.link('a', null)
+    expect((await db.entry('a'))?.linked).toBe(false)
+    await db.link('a', later)
+    await db.remove('a')
+    expect(await db.original('a')).toBeUndefined()
+    expect(postMessage.mock.calls).toEqual([original, moved, later].map(({ id }) => [{ action: 'forget', id }]))
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

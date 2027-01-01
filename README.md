@@ -1,6 +1,6 @@
 # ResearchPal
 
-Read a PDF at your own pace or follow a guided review. Highlight a passage to see an explanation beside the paper, save your own thoughts and bookmark key pages. ResearchPal runs locally on [iPad and Android tablets](#run-on-ipad-and-android-tablets), [macOS](#run-on-macos) and [in a browser](#start-locally-in-a-browser). All versions share a TypeScript reader built with React and PDF.js. Reading guides, notebooks, read-aloud playback and local text recognition (OCR) work without an API key. AI explanations use your own provider key.
+Read a PDF at your own pace or follow a guided review. Highlight a passage to see an explanation beside the paper, save your own thoughts and bookmark key pages. ResearchPal runs locally on [iPad and Android tablets](#run-on-ipad-and-android-tablets), [macOS](#run-on-macos) and [in a browser](#start-locally-in-a-browser). All versions share a TypeScript reader built with React and PDF.js. Reading guides, notebooks, read-aloud playback and local text recognition (OCR) work without an API key. AI Guide and AI explanations use your own provider key.
 
 [Free use and commercial licensing](#license-and-commercial-use)
 
@@ -48,9 +48,11 @@ Double-click **ResearchPal.app** in `output/`, or copy the entire app to Applica
 
 Choose **File → Open PDF…** (⌘O), drop a PDF in the reader, or use **Open With → ResearchPal** in Finder. Open one paper at a time. First launch waits for your decision on the terms before opening a document. With a paper open, press ⌘L for Library, ⌘F for Find in PDF or ⌘, for AI Settings. Exports use the macOS Save panel. Closing the reader window quits the app and its local server.
 
-The Swift AppKit window hosts the TypeScript reader in WKWebView. References to “this browser” in the reader mean the app’s private WebKit storage, separate from Safari and the web version. To transfer notes, export a JSON backup in the old reader, open the original PDF in the app and choose **Import backup**. WebKit may ask you to choose the original again on a later visit. To keep a copy, use **Library → Keep PDF in this browser**.
+The Swift AppKit window hosts the TypeScript reader in WKWebView. References to “this browser” in the reader mean the app’s private WebKit storage, separate from Safari and the web version. To transfer notes, export a JSON backup in the old reader, open the original PDF in the app and choose **Import backup**. When you open a PDF, ResearchPal saves a local macOS file bookmark. Select its title or **Resume** in **Library** to reopen the original at the saved page. A bookmark can follow a renamed or moved file. To keep a separate copy, use **Library → Keep PDF in this browser**.
 
-The app uses a stable loopback origin on port 49181 to preserve the library across launches. If that port is busy, close the other instance or free the port. The app waits for its own bundled server to bind before loading the reader. PDF files go directly to WebKit through the file picker. Only explicit AI requests use the provider route, subject to the Auto-explain setting.
+For older **Notes only** entries, choose [**Library → Link PDFs**](docs/link-pdfs.png) and select one or more original PDFs together. ResearchPal matches the contents against existing notebooks, even when filenames have changed. It skips unmatched files. You can also open a single **Notes only** entry and locate its PDF once.
+
+The app uses a stable loopback origin on port 49181 to preserve the library across launches. If that port is busy, close the other instance or free the port. The app waits for its own bundled server to bind before loading the reader. PDF files go directly to WebKit through the file picker. The provider route handles explicit explanations, AI Guide skimming requests and manual highlights when Auto-explain is enabled.
 
 ### Build the Mac app
 
@@ -64,7 +66,7 @@ npm run macos:open
 
 The build downloads the official Node.js 24.24.0 archive for the build architecture to `tmp/`, verifies its SHA-256 checksum and bundles the executable and license. For an offline build after installing dependencies, keep the cached archive or set `RESEARCHPAL_NODE_ROOT` to a standalone Node distribution containing `bin/node` and `LICENSE`. A Homebrew binary linked against external libraries cannot serve as the bundled runtime.
 
-Run `npm run macos:smoke` in a GUI session to build and test a temporary copy on port 49182 with nonpersistent WebKit storage. It exercises consent, the sample text layer, the Library menu command, Finder’s document handler, bilingual OCR and a byte-for-byte PDF export. It supplies the test destination directly and leaves the standard Save panel for manual testing. It then builds the normal app without test code. Run `npm run check` for the full TypeScript and browser suite.
+Run `npm run macos:smoke` in a GUI session to build and test a temporary copy on port 49182 with nonpersistent WebKit storage. It exercises consent, the sample text layer, muted native speech and word tracking, AI Guide setup and skimming with a simulated provider, the Library menu command, Finder’s document handler, bilingual OCR and a byte-for-byte PDF export. It also checks that a renamed paper reopens after a reload, that forgetting a link preserves the original, and that reconnecting entries skips unrelated files and rejects changed revisions. It supplies the test destination directly and leaves the standard Save panel for manual testing. It then builds the normal app without test code. Run `npm run check` for the full TypeScript and browser suite.
 
 The build is ad-hoc signed for local use. Public distribution requires separate Developer ID signing and notarization. The native sources are in `macos/` and the build script is `scripts/macos.ts`.
 
@@ -93,12 +95,25 @@ ResearchPal remembers the terms version, license version, language and time of a
 1. Try the sample. Its three marked passages and explanations are prewritten examples labeled **Sample**. You can read, highlight, search and export without a key.
 2. For optional AI explanations, open **AI settings**. Choose a provider, paste its API key, confirm the model ID and select English, Thai or the language of the passage. Review what goes to your provider, check the sharing permission and choose **Save settings**.
 3. Click **Open PDF** or drop a local file onto the reader. The highlighter starts active. Choose a color and drag across the passage you want to understand.
-4. Choose **Explain highlight** to send a passage. **Auto-explain** starts off. If you turn it on, each new highlight triggers a request. Use the arrow tool to select text for copying without creating a highlight.
+4. Choose **Explain highlight** to send a passage. **Auto-explain** starts off. If you turn it on, each passage you highlight by hand triggers a request. Use the arrow tool to select text for copying without creating a highlight.
 5. Choose **Add note** under a passage to write your own interpretation. It saves as you type and stays separate from the AI reply. Click a mark or search **Highlights** for text in a passage, note, explanation or follow-up. The three-dot menu lets you recolor, copy or remove the highlight.
 
 Already highlighted something without a key? Select that highlight, choose **Set up AI** and then **Save & explain**. Previously saved passages stay local until you explicitly request an explanation for them.
 
 On narrow screens, use the top-right panel icon to open the assistant. Tap the marker to see color choices and **Select only**. On desktop, use **Ctrl+F** or **Command+F** to find text in the whole paper. Press **Escape** to close search or leave focus mode.
+
+## Skim a paper with AI Guide
+
+![AI Guide showing the research goal, method and results alongside the sample paper](docs/ai-guide.png)
+
+1. Choose **AI Guide**. If you have no key in this session, **AI settings** opens first. Choose a provider, enter your API key, check the model and explanation language, and approve sharing. **Save & continue** opens the page picker without sending text. You can leave **Auto-explain** off.
+2. Choose **Entire paper**, **Current page** or a **Page range**. The reader counts the characters and requests on your device. For a scan, use **Run OCR** first, check the recognized text and reopen AI Guide.
+3. Check the provider, model and request count. **Start skimming** sends all extracted text and page numbers from those pages, including any recognized text. The PDF file, page images, filename and notebook stay local. Provider charges may apply.
+4. AI picks and explains key sentences. The reader highlights the original text in yellow for **Goal**, blue for **Method** and green for **Result**. While the guide is visible, your saved highlights appear as underlines. Click a mark or a card to see the explanation. Use the arrows or **J** / **K** for the next or previous highlight. Choose **View in PDF** to return to the page on a narrow screen.
+5. Filter categories, adjust the number of highlights and opacity, or hide the marks. These controls make no new requests. **Listen to explanation** uses a local voice. **Save highlight** keeps that quote and explanation in your notebook. Skimming results otherwise last only for the current paper and session. Changing AI settings or OCR text can clear them.
+6. For a long paper, **Stop skimming** keeps completed parts. **Resume skimming** or **Try again** starts at the unfinished part. An in-flight request may still be processed or billed. Use **Choose pages** to start a fresh run.
+
+The AI sees one part of a long paper at a time. It can miss context or misinterpret results. Check the highlighted text, especially in scans, tables and multi-column layouts.
 
 ## Listen to a paper for free
 
@@ -111,7 +126,7 @@ Open [**Read aloud**](docs/read-aloud.png) with the speaker icon in the PDF tool
 
 **Auto · EN / TH** chooses a local English or Thai voice for each passage. Select a specific installed voice for other languages or to override the choice. Your browser remembers the voice and speed. Switching papers stops speech. Reopening a paper restores the usual reading position and waits for you to press **Play**.
 
-ResearchPal only offers voices the browser [identifies as local](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService). There is no speech subscription, API key, character allowance or usage charge. Availability and pronunciation depend on your browser and device. On a Mac, [add voices](https://support.apple.com/guide/mac-help/change-the-voice-your-mac-uses-to-speak-text-mchlp2290/mac) in **System Settings → Accessibility → Read & Speak**. Download any missing voice while online, then reopen the player. Check the PDF for equations, tables and complex layouts where reading order can be inaccurate.
+The macOS app uses native Apple speech. The player highlights the current word as the PDF follows the spoken line. Continuous playback skips page numbers and repeated headers and footers near the page margins. Choose **This page only** to include them. **Auto** prioritizes installed Premium and Enhanced voices. Use **Preview voice** beside the speed control to try a voice before reading. The browser version offers voices [identified as local](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService). There is no speech subscription, API key, character allowance or usage charge. Availability and pronunciation depend on your browser and device. On a Mac, [add voices](https://support.apple.com/guide/mac-help/change-the-voice-your-mac-uses-to-speak-text-mchlp2290/mac) in **System Settings → Accessibility → Read & Speak**. Download any missing voice while online, then reopen the player. Check the PDF for equations, tables and complex layouts where reading order can be inaccurate.
 
 ## Highlight text in scans and images
 
@@ -125,7 +140,7 @@ ResearchPal only offers voices the browser [identifies as local](https://develop
 
 ![OpenThai OCR with controls for one page, a selected area or all scanned pages](docs/ocr.png)
 
-**Where the text goes.** This optional Pro tool runs [OpenThai 2.2 OCR Text](https://openthai.ai/en/openthai2p2-ocr) in a browser worker using the bundled models and WebAssembly. It requires no account, subscription, API key or GPU. Recognition keeps images and text on this device. If you enable AI explanations, the usual provider settings apply to the highlighted passage.
+**Where the text goes.** This optional Pro tool runs [OpenThai 2.2 OCR Text](https://openthai.ai/en/openthai2p2-ocr) in a browser worker using the bundled models and WebAssembly. It requires no account, subscription, API key or GPU. Recognition keeps images and text on this device. If you use AI explanations or AI Guide, the usual provider settings apply to recognized text you choose to share.
 
 **When you return.** Recognized text lasts until you close the paper unless you check **Remember recognized text in this browser**. You can also save or forget one page’s text in **Review text**. Reopening the same file restores saved text and corrections. **OCR options → Clear OCR** removes all recognized text and corrections for that paper while keeping the PDF, highlights, explanations and bookmarks. The full OCR text is excluded from notebook backups. The annotated PDF adds comments and bookmarks and leaves the original page images intact.
 
@@ -162,10 +177,11 @@ The three-pass guide adapts S. Keshav’s [How to Read a Paper](https://svr-sk81
 
 - Click the bookmark icon in the reader toolbar or press **B** to save the current page. Open **Bookmarks** to jump to a page, give it a label or remove it. Bookmarked pages are marked in the thumbnail strip.
 - Open [**Library**](docs/library.png) and select a paper by its name, page details or progress bar. ResearchPal reopens the last paper at startup and checks the file contents before restoring your notebook.
-- [**Linked PDF**](docs/linked-paper.png) opens the original on your device. In browsers with [file picker support](https://developer.mozilla.org/en-US/docs/Web/API/Window/showOpenFilePicker), **Open PDF** remembers a read-only link. Dropping a file works too when the browser supplies a link. For older **Notes only** entries, choose the original once to make this connection.
+- [**Linked PDF**](docs/linked-paper.png) opens the original on your device. The Mac app bookmarks files selected through Open PDF, Finder and file drops. In browsers with [file picker support](https://developer.mozilla.org/en-US/docs/Web/API/Window/showOpenFilePicker), **Open PDF** remembers a read-only link. Dropping a file works too when the browser supplies a link. For older **Notes only** entries, choose the original once to make this connection.
 - If the browser needs permission again, select [**Resume**](docs/permission.png) and allow read access. Choose [**Allow on every visit**](https://developer.chrome.com/blog/persistent-permissions-for-the-file-system-access-api) if offered and you want to skip future prompts. **Choose PDF instead** lets you select the file yourself.
 - Search the Library for paper names, passages, personal notes, answers, questions and bookmark labels. The two practice papers stay separate.
-- If the original moved, was deleted or changed, selecting the paper asks you to locate it. At startup [**Continue reading**](docs/resume.png) shows your saved page and a **Choose PDF** button. A renamed matching original repairs the link. To read a different revision, choose **Open another PDF** to start a separate notebook.
+- **This session** indicates a file that the reader can reopen while it stays open. On devices without lasting file links, choose **Keep PDF** to make the paper available after a restart.
+- If the original is unavailable or has changed, selecting the paper asks you to locate it. At startup [**Continue reading**](docs/resume.png) shows your saved page and a **Choose PDF** button. A renamed matching original repairs the link. To read a different revision, choose **Open another PDF** to start a separate notebook.
 - **PDF saved** opens a separate browser copy even if the original moves or the browser cannot remember links. To save one, check **Keep PDF in this browser as a separate copy** when resuming or choose **Library → Keep PDF in this browser** while reading.
 - **Forget file link** and **Remove PDF copy** work independently and keep your notebook. **Remove from library** asks before deleting the link, saved copy, OCR text and notes. Your original file stays on disk.
 - Returning to a highlight restores the previous answer and follow-ups without another provider request. You only need a key for new requests.
@@ -186,7 +202,7 @@ The annotated copy has different file contents and opens as a separate paper. It
 
 ## Choose an AI provider
 
-[View the settings screen](docs/ai-settings.png). Model availability and charges depend on your provider account. Model IDs are editable. The five endpoints are fixed in the shared provider adapters.
+[View the settings screen](docs/ai-settings.png). Model availability and charges depend on your provider account. You can edit the model ID. Each provider has a fixed API endpoint.
 
 | Provider | Initial model ID | API key | Request format |
 | --- | --- | --- | --- |
@@ -195,6 +211,9 @@ The annotated copy has different file contents and opens as a separate paper. It
 | Google Gemini | `gemini-3.1-flash-lite` | [AI Studio](https://aistudio.google.com/apikey) | [OpenAI-compatible chat](https://ai.google.dev/gemini-api/docs/openai) |
 | OpenRouter | `openai/gpt-5-mini` | [Dashboard](https://openrouter.ai/settings/keys) | [Chat completions](https://openrouter.ai/docs/api/reference/overview) |
 | ThaiLLM | `pathumma-thaillm-qwen3-8b-think-3.0.0` | [ThaiLLM Playground](https://playground.thaillm.or.th/) | Chat completions over HTTPS |
+| Agnes AI | `agnes-3.0-flash` | [Agnes AI Platform](https://platform.agnes-ai.com/) | [Chat completions](https://www.agnes-ai.com/en/docs/agnes-30-flash) |
+
+For [**AI settings → Agnes AI**](docs/agnes-ai.png), paste your [international platform key](https://www.agnes-ai.com/en/docs/quickstart) without the `Bearer` prefix. Confirm sharing with Agnes AI and save. ResearchPal adds the authorization header and uses `https://apihub.agnes-ai.com/v1/chat/completions` for explanations, follow-up questions and AI Guide.
 
 For Thai explanations, select [**AI settings → ThaiLLM**](docs/thaillm.png), paste your key into **API key**, set **Explanation language** to **Thai**, allow sharing with ThaiLLM and save. ResearchPal uses `https://thaillm.or.th/api/v1/chat/completions` with bearer authentication, `max_tokens` of 2048 and `temperature` of 0.3. The reader displays the final answer and drops separately marked thinking text.
 
@@ -206,15 +225,15 @@ Accepting the reader terms leaves AI off. You grant permission separately for th
 
 ## Privacy and scope
 
-- Read aloud sends text to an on-device voice through the browser or Android speech engine. ResearchPal stores only the voice choice and playback speed as speech preferences. It does not record audio or send text to a speech provider.
-- The browser renders the PDF locally. The app does not upload PDF bytes, the filename, other pages or your whole notebook. A request includes the selected text, the optional current question, model and language preferences. Each question uses the selected passage independently.
+- Read aloud sends text to an on-device voice through the native macOS, browser or Android speech engine. ResearchPal stores only the voice choice and playback speed as speech preferences. It does not record audio or send text to a speech provider.
+- ResearchPal renders the PDF locally. PDF bytes, filenames and personal notes stay on your device. An explanation request includes the selected passage and optional question. AI Guide sends extracted text and page numbers for the pages you choose, which can include the whole paper. Both use your chosen model and language.
 - On macOS and in a browser, the key travels through the local server in a request header and is forwarded over HTTPS to the chosen provider. Tablet apps send requests directly to that provider over HTTPS. ResearchPal keeps the key out of notes, persistent storage and logs. **Forget key**, ending the session or reloading clears it. Putting a tablet app in the background may keep its session alive.
 - The provider can process submitted text according to its own policy. For confidential work, check permission to share excerpts. Use manual mode or leave the key unset if you need to read offline.
-- The browser keeps file links locally, separate from notebook exports. ResearchPal requests read access only to files you choose. A short-lived browser worker can hold the active file link across a refresh, or temporarily hold the selected file when linking is unavailable. The tab’s history entry stores the paper identifier and a random reference to that worker.
+- File links stay local and are excluded from notebook exports. The Mac app stores file bookmarks under `~/Library/Application Support/com.anusornc.ResearchPal/PDFLinks/`. **Forget file link** and **Remove from library** delete the bookmark. ResearchPal requests read access only to files you choose. The reader can retain a reference to each selected file for this session. A short-lived browser worker can hold the active file link across a refresh, or temporarily hold the selected file when linking is unavailable. The tab’s history entry stores the paper identifier and a random reference to that worker.
 - The library uses IndexedDB for notebooks, file links, optional PDF copies and any OCR text you choose to remember. Local storage holds preferences, reading positions, the last paper identifier and a temporary record of pending changes until a write completes. Existing highlights from the earlier local-storage format migrate when you open the same PDF. No SQLite installation is needed.
 - Data is stored unencrypted in the current browser profile for this local address, including the port. Each PDF is identified by a SHA-256 digest of its contents. Clearing site data, private browsing and browser storage limits can remove saved work. Download backups regularly and before changing browser, port or computer.
 - Highlights are overlays. The original file stays unchanged. The app supports unlocked PDFs up to 120 MB. For image-only pages, use the built-in **Recognize text** tool. Select up to 6,000 characters on a single page. Unusual text order, equations and multi-column layouts can affect extraction. Check the quoted passage against the original.
-- An explanation is a reading aid. Verify it against the source. The app has no access to unselected context or cited papers.
+- An explanation is a reading aid. Verify it against the source. The provider receives only the text included in each request. ResearchPal does not fetch cited papers.
 - Keep the server bound to loopback. This build is for one person on a trusted computer. Public hosting would require a separate authentication, transport and credential design.
 
 ## Develop and verify

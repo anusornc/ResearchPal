@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { speechLanguage, speechParts, speechText } from '../src/reader/speech.ts'
+import { narrationLines, speechLanguage, speechParts, speechText } from '../src/reader/speech.ts'
 
 describe('speech passages', () => {
   it('joins a wrapped sentence, preserves its line positions and separates a title and a new column', () => {
@@ -49,4 +49,34 @@ it('pauses at section titles even when the document uses body-sized headings', (
     text, x: 12, y: 12 + i * 14, height: 12,
   })))
   expect(parts.map(part => part.text)).toEqual(['Abstract', 'What was tested?', 'Methods', 'We ran a trial.'])
+})
+
+it('gives macOS whole sentences and groups nearby sentences while keeping accurate follow positions', () => {
+  const long = 'This paper describes how a longer sentence can continue without an artificial pause after a few words ' +
+    'when the text flows naturally across several printed lines in an academic article about language and learning.'
+  const parts = speechParts([long, 'The results held.', 'Methods', 'Another paragraph.'].map((text, i) => ({
+    text, x: 12, y: 12 + i * 14, height: 12,
+  })), 'mac')
+  expect(parts.map(p => p.text)).toEqual([long + ' The results held.', 'Methods', 'Another paragraph.'])
+  expect(parts[0]?.lines.at(-1)).toEqual({ at: long.length + 1, index: 1 })
+  expect(speechText(long, 'mac')).toEqual([{ text: long, lines: [] }])
+  expect(speechText(long.repeat(9), 'mac').every(p => p.text.length <= 600)).toBe(true)
+})
+
+it('skips repeated running matter and page numbers in narration without removing body text or original line indices', () => {
+  const lines = [
+    { text: 'Journal of Learning', fraction: .04, index: 0 },
+    { text: 'Study design', fraction: .07, index: 1 },
+    { text: 'Journal of Learning', fraction: .12, index: 2 },
+    { text: '123', fraction: .25, index: 3 },
+    { text: 'The study was conducted in 2024.', fraction: .5, index: 4 },
+    { text: 'Page 2 of 8', fraction: .94, index: 5 },
+    { text: '© 2024 Sample Press', fraction: .95, index: 6 },
+  ]
+  const adjacent = [lines[0]!, lines[4]!, { ...lines[6]!, fraction: .954 }]
+  expect(narrationLines(lines, adjacent).map(line => line.index)).toEqual([1, 2, 3, 4])
+  expect(narrationLines([{ text: 'หน้า ๓', fraction: .95 }, { text: 'บทที่ ๓', fraction: .05 }], [])).toEqual([
+    { text: 'บทที่ ๓', fraction: .05 },
+  ])
+  expect(narrationLines([lines[0]!], adjacent)).toEqual([lines[0]])
 })

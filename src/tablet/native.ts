@@ -3,8 +3,8 @@ import { installSpeech, type LocalSpeech } from './speech.ts'
 import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
-import { explain, ProviderError, type Transport } from '../../server/providers.ts'
-import { requestSchema, validKey } from '../shared/contracts.ts'
+import { explain, skim, ProviderError, type Transport } from '../../server/providers.ts'
+import { requestSchema, skimRequestSchema, validKey } from '../shared/contracts.ts'
 
 // Keep fetch untouched for PDFs, workers and OCR. Only the shared provider
 // adapters can supply an endpoint, headers and a JSON payload to this transport.
@@ -21,15 +21,24 @@ const nativePost: Transport = async (url, init) => {
   return Response.json(response.data)
 }
 
-export async function explainOnDevice(body: unknown, key: string, signal: AbortSignal) {
+export function explainOnDevice(body: unknown, key: string, signal: AbortSignal) {
+  return requestOnDevice('explain', body, key, signal)
+}
+
+export function skimOnDevice(body: unknown, key: string, signal: AbortSignal) {
+  return requestOnDevice('skim', body, key, signal)
+}
+
+async function requestOnDevice(action: 'explain' | 'skim', body: unknown, key: string, signal: AbortSignal) {
   signal.throwIfAborted()
-  const request = requestSchema.safeParse(body)
+  const request = (action === 'skim' ? skimRequestSchema : requestSchema).safeParse(body)
   if (!request.success || !validKey.safeParse(key).success) {
     return Response.json({ error: 'Check the selected text and AI settings.' }, { status: 400 })
   }
   try {
-    const answer = await explain(request.data, key, nativePost, signal)
-    return Response.json({ answer })
+    const result = 'sentences' in request.data ? await skim(request.data, key, nativePost, signal)
+      : { answer: await explain(request.data, key, nativePost, signal) }
+    return Response.json(result)
   } catch (error) {
     signal.throwIfAborted()
     if (error instanceof ProviderError) return Response.json({ error: error.message }, { status: error.status })

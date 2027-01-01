@@ -2,6 +2,8 @@
 .library-body { display: flex; flex-direction: column; max-height: calc(92dvh - 2px); }
 .library-body > .dialog-heading { flex: none; padding: 21px var(--pad) 0; }
 .library-intro { padding: 13px var(--pad) 16px; color: var(--muted); line-height: 1.6; font-size: 13.5px; }
+.library-intro .link-originals { margin: 7px 3px 0 0; gap: 5px; font-size: inherit; }
+.library-intro [role=status] { margin-top: 5px; color: var(--green); }
 .library-body > .search-box { margin: 0 var(--pad) 15px; }
 .library-body > .field-error { margin: 0 var(--pad) 12px; }
 .paper-list { overflow: auto; padding: 1px var(--pad) 8px; overscroll-behavior: contain; scrollbar-width: thin; }

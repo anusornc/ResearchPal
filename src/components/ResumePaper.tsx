@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { BookOpen, ChevronRight, FileText, FolderOpen, LibraryBig } from 'lucide-react'
 import type { LibraryEntry } from '../reader/library.ts'
 import { readPosition } from '../reader/storage.ts'
-import { canLinkPdf } from '../reader/fileAccess.ts'
+import { canLinkPdf, type Recovery } from '../reader/fileAccess.ts'
 import { Brand } from './Header.tsx'
 import { useLegal } from '../legal/LegalDialog.tsx'
 import { LibraryDialog, type ChoosePaper } from './LibraryDialog.tsx'
@@ -11,7 +11,8 @@ import './resume.css'
 
 interface Props {
   entry: LibraryEntry
-  needsPermission: boolean
+  recovery?: Recovery
+  update: (entry: LibraryEntry) => void
   error: string
   keep: boolean
   setKeep: (keep: boolean) => void
@@ -19,12 +20,19 @@ interface Props {
   sample: () => void
 }
 
-export function ResumePaper({ entry, needsPermission, error, keep, setKeep, choose, sample }: Props) {
+export function ResumePaper({ entry, recovery, update, error, keep, setKeep, choose, sample }: Props) {
   const [showLibrary, setShowLibrary] = useState(false)
   const showDocument = useLegal()
   const { name, hash, pages, notes, bookmarks } = entry
   const { page } = readPosition(hash, pages)
   const linkOnce = !entry.linked && !entry.kept && canLinkPdf()
+  const canResume = entry.linked && recovery !== 'locate'
+  function instructions() {
+    if (recovery === 'permission') return `Select Resume and allow access to return to page ${page}. If offered, choose “Allow on every visit” to skip this step next time.`
+    if (canResume) return `Your PDF is linked. Resume on page ${page}.`
+    if (linkOnce) return `Choose or drop the original PDF once to link it. Your notes are saved and you’ll return to page ${page}.`
+    return `Your place and notes are saved. Choose the original PDF or drop it here to return to page ${page}.`
+  }
   return <>
     <header className="topbar">
       <Brand/>
@@ -41,13 +49,9 @@ export function ResumePaper({ entry, needsPermission, error, keep, setKeep, choo
       <section aria-labelledby="resume-title">
         <div className="resume-icon"><BookOpen size={26}/></div>
         <h1 id="resume-title">Continue reading</h1>
-        <p>{needsPermission
-          ? `Select Resume and allow access to return to page ${page}. If offered, choose “Allow on every visit” to skip this step next time.`
-          : linkOnce
-            ? `Choose or drop the original PDF once to link it. Your notes are saved and you’ll return to page ${page}.`
-            : `Your place and notes are saved. Choose the original PDF or drop it here to return to page ${page}.`}</p>
+        <p>{instructions()}</p>
         <button type="button" className="resume-file" onClick={() => choose(entry)}
-          aria-label={(needsPermission ? 'Resume linked PDF ' : 'Locate original for ') + name + ', page ' + page}>
+          aria-label={(canResume ? 'Resume linked PDF ' : 'Locate original for ') + name + ', page ' + page}>
           <FileText size={24}/>
           <span className="resume-name">
             <strong>{name}</strong>
@@ -59,15 +63,19 @@ export function ResumePaper({ entry, needsPermission, error, keep, setKeep, choo
           Keep PDF in {storagePlace} as a separate copy
         </label>
         {error && <p className="field-error" role="alert">{error}</p>}
-        {needsPermission ? <>
+        {canResume ? <>
           <button className="button primary" onClick={() => choose(entry)}><BookOpen/>Resume</button>
-          <button className="text-button" onClick={() => choose(entry, 'locate')}>Choose PDF instead</button>
+          {recovery === 'permission' && <button className="text-button" onClick={() => choose(entry, 'locate')}>Choose PDF instead</button>}
         </> : <button className="button primary" onClick={() => choose(entry, 'locate')}><FolderOpen/>Choose PDF</button>}
         <button className="text-button" onClick={sample}>Open sample paper</button>
         <button className="text-button" onClick={() => showDocument('terms')}>Terms &amp; privacy</button>
       </section>
     </main>
     {showLibrary && <LibraryDialog close={() => setShowLibrary(false)} choose={choose}
+      updated={items => {
+        const latest = items.find(item => item.hash === hash)
+        if (latest && latest.linked !== entry.linked) update(latest)
+      }}
       removed={removed => { if (removed === hash) sample() }}/>}
   </>
 }

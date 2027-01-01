@@ -305,3 +305,90 @@ test('leaves reading available when the speech API is disabled', async ({ page }
   await button(page, 'Next page').click()
   await expect(page.getByLabel('Page number')).toHaveValue('2')
 })
+
+test('uses installed macOS voices, prefers enhanced speech and pauses without replaying', async ({ page }) => {
+  await device(page)
+  await page.addInitScript(() => {
+    const voice = { name: 'Sam', lang: 'en-US', voiceURI: 'compact', localService: true, default: true, quality: 'Standard' }
+    let finish: (() => void) | undefined
+    const bridge = {
+      async postMessage({ action, id, voiceURI, text, rate }: { action: string, id: number, voiceURI?: string, text?: string, rate?: number }) {
+        if (action === 'voices') return { voices: [voice,
+          { ...voice, name: 'Ava', voiceURI: 'clear', quality: 'Enhanced', default: false },
+          { ...voice, name: 'Cloud', voiceURI: 'cloud', quality: 'Premium', localService: false },
+        ] }
+        const log = (window as Window & { spoken?: string[] }).spoken!
+        if (action === 'speak') {
+          log.push([voiceURI, rate, text].join(' | '))
+          window.dispatchEvent(new CustomEvent('researchpal-speech-boundary', {
+            detail: { id, offset: 0, length: text!.split(' ')[0]!.length },
+          }))
+          return new Promise<void>(resolve => { finish = resolve })
+        }
+        log.push(action)
+        if (action === 'cancel') finish?.()
+      },
+    }
+    Object.assign(window, { webkit: { messageHandlers: { researchPalSpeech: bridge } } })
+  })
+  await openPaper(page)
+  await button(page, 'Read aloud').click()
+  await expect(page.getByLabel('Reading voice')).toContainText('Ava · en-US · Enhanced')
+  await expect(page.getByLabel('Reading voice')).not.toContainText('Cloud')
+  await button(page, 'Play').click()
+  await expect.poll(() => spoken(page)).toEqual(['clear | 1 | Evidence from the first trial'])
+  await expect(page.locator('.speech-caption mark')).toHaveText('Evidence', { timeout: 2000 })
+  await button(page, 'Pause').click()
+  await button(page, 'Resume reading').click()
+  await button(page, 'Next passage').click()
+  await expect.poll(() => spoken(page)).toEqual(['clear | 1 | Evidence from the first trial',
+    'pause', 'resume', 'cancel', 'clear | 1 | A small sample limits the conclusions.'])
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent('researchpal-speech-boundary', { detail: { id: 2, offset: 2, length: 5 } }))
+    window.dispatchEvent(new CustomEvent('researchpal-speech-boundary', { detail: { id: 1, offset: 0, length: 8 } }))
+  })
+  await expect(page.locator('.speech-caption mark')).toHaveText('small')
+  await button(page, 'Stop reading').click()
+  await page.getByLabel('Reading voice').selectOption('compact')
+  await button(page, 'Preview voice').click({ timeout: 2000 })
+  await expect.poll(async () => (await spoken(page))?.at(-1)).toContain('compact | 1 | ')
+  await expect(page.locator('.speech-focus')).toHaveCount(0)
+  await button(page, 'Close read aloud').click()
+  await expect.poll(async () => (await spoken(page))?.at(-1)).toBe('cancel')
+  await expect(page.locator('.speech-focus')).toHaveCount(0)
+})
+
+test('listens to a saved explanation directly from the assistant without contacting AI', async ({ page }) => {
+  const sent: string[] = []
+  page.on('request', req => { if (req.method() === 'POST') sent.push(req.url()) })
+  await device(page)
+  await page.goto('/')
+  const answer = await page.locator('.answer').innerText()
+  await button(page, 'Listen to explanation').click({ timeout: 2000 })
+  await expect(page.getByLabel('Read from')).toHaveValue('answer')
+  await expect.poll(async () => (await spoken(page))?.length).toBe(1)
+  expect(answer).toContain((await spoken(page))![0]!.split(' | ')[3])
+  await button(page, 'Close read aloud').click()
+  await button(page, 'Read aloud').click()
+  await expect(button(page, 'Play')).toBeEnabled()
+  await expect(page.getByLabel('Read from')).toHaveValue('paper')
+  expect((await spoken(page))?.at(-1)).toBe('cancel')
+  expect(sent).toEqual([])
+})
+
+test('reads the current unsaved AI Guide explanation with a local voice and no additional provider call', async ({ page }) => {
+  await device(page)
+  const requests: string[] = []
+  page.on('request', r => { if (r.method() === 'POST') requests.push(new URL(r.url()).pathname) })
+  await page.route('**/api/skim', route => route.fulfill({
+    json: { highlights: [{ id: 1, category: 'goal', explanation: 'หาคำตอบเกี่ยวกับการเรียนรู้' }] },
+  }))
+  await openPaper(page)
+  await configure(page)
+  await button(page, 'AI Guide').click()
+  await button(page, 'Start skimming').click()
+  await button(page, 'Listen to explanation').click()
+  await expect.poll(() => spoken(page)).toContain('Kanya | th-TH | 1 | หาคำตอบเกี่ยวกับการเรียนรู้')
+  await expect(page.locator('[data-highlight]')).toHaveCount(0)
+  expect(requests).toEqual(['/api/skim'])
+})

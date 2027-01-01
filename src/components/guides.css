@@ -1,5 +1,5 @@
-.guide-trigger { color: var(--deep); background: #eef7f3; }
-.guide-trigger:hover { background: #e1f2ea; }
+.guide-trigger[aria-expanded=true] { color: var(--deep); background: #eef7f3; }
+.guide-trigger[aria-expanded=true]:hover { background: #e1f2ea; }
 .guide-dialog { width: min(720px, 95vw); --pad: 25px; overflow: hidden; }
 .guide-picker { display: flex; flex-direction: column; max-height: calc(92dvh - 2px); }
 .guide-picker .dialog-heading, .guide-picker footer { flex: none; }

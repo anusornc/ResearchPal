@@ -1,4 +1,6 @@
-export type LocalVoice = Pick<SpeechSynthesisVoice, 'voiceURI' | 'name' | 'lang' | 'default' | 'localService'>
+export type LocalVoice = Pick<SpeechSynthesisVoice, 'voiceURI' | 'name' | 'lang' | 'default' | 'localService'> & {
+  quality?: 'Standard' | 'Enhanced' | 'Premium'
+}
 
 export interface LocalSpeech {
   voices(): Promise<{ voices: LocalVoice[] }>

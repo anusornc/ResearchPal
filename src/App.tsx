@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { FolderOpen, LoaderCircle, X } from 'lucide-react'
 import { Assistant, type AssistantTab } from './components/Assistant.tsx'
 import { Header } from './components/Header.tsx'
@@ -11,8 +11,9 @@ import { IconButton } from './components/Controls.tsx'
 import { Reader, type ReaderHandle } from './reader/Reader.tsx'
 import { useOcr } from './ocr/useOcr.ts'
 import { openWorkspace, type DocumentState, type OpenOptions } from './reader/openWorkspace.ts'
-import { droppedPdf, pickPdf, type SelectedPdf } from './reader/fileAccess.ts'
+import { droppedPdf, pickPdf, type Recovery, type SelectedPdf } from './reader/fileAccess.ts'
 import { desktopCommands, notifyDesktop } from './reader/desktop.ts'
+import { useSkimming } from './reader/useSkimming.ts'
 import { useNotebook } from './reader/useNotebook.ts'
 import { chooseGuide, updateGuide, type GuideId, type Progress } from './reader/guides.ts'
 import { readPreferences, savePreferences } from './reader/storage.ts'
@@ -20,6 +21,9 @@ import { library, type LibraryEntry } from './reader/library.ts'
 import type { Sample } from './reader/pdf.ts'
 import type { Note } from './reader/annotations.ts'
 import type { Settings } from './shared/contracts.ts'
+
+const AiGuideDialog = lazy(async () => ({ default: (await import('./components/AiGuide.tsx')).AiGuideDialog }))
+const SkimPanel = lazy(async () => ({ default: (await import('./components/AiGuide.tsx')).SkimPanel }))
 
 interface WorkspaceProps extends DocumentState {
   choose: ChoosePaper
@@ -36,13 +40,16 @@ function Workspace({ paper, entry, available, savedOcr, choose, removed, sample,
   const reader = useRef<ReaderHandle>(null)
   const [showLibrary, setShowLibrary] = useState(false)
   const [showGuides, setShowGuides] = useState(false)
+  const skim = useSkimming(settings, item => reader.current?.jump(item.page, item.fraction), ocr.pages)
+  const [skimming, setSkimming] = useState(false)
+  const [reviewPage, setReviewPage] = useState<number>()
   const [incoming, setIncoming] = useState<string | null>(null)
   const [panel, setPanel] = useState(() => !matchMedia('(max-width: 860px)').matches)
   const [tab, setTab] = useState<AssistantTab>(entry.reading?.active ? 'guide' : 'explain')
   const plan = book.reading?.plans.find(p => p.id === book.reading?.active)
   const index = useSectionIndex(paper, !!plan && plan.id !== 'lines' && !plan.finished && !ocr.progress, ocr.pages)
   const [focus, setFocus] = useState(false)
-  const [dialog, setDialog] = useState<{ note?: Note, question?: string } | null>(null)
+  const [dialog, setDialog] = useState<{ note?: Note, question?: string, forGuide?: boolean } | null>(null)
   const [deleted, setDeleted] = useState<Note | null>(null)
   useEffect(() => {
     if (!deleted) return
@@ -70,7 +77,13 @@ function Workspace({ paper, entry, available, savedOcr, choose, removed, sample,
     }
   }, [])
 
+  function leaveSkimming() {
+    if (skim.run?.status === 'running') skim.stop()
+    setSkimming(false)
+  }
+
   function showNote(note: Note, jump = false) {
+    leaveSkimming()
     book.setActive(note.id)
     setTab('explain')
     setPanel(true)
@@ -82,6 +95,7 @@ function Workspace({ paper, entry, available, savedOcr, choose, removed, sample,
     setDialog({})
   }
   function selectGuide(id: GuideId | null) {
+    leaveSkimming()
     const page = reader.current?.currentPage ?? 1
     if (id || book.reading) book.setReading(prev => chooseGuide(prev, id, page))
     setShowGuides(false)
@@ -128,9 +142,21 @@ function Workspace({ paper, entry, available, savedOcr, choose, removed, sample,
     if (!savePreferences(config)) message('Preferences could not be saved in this browser.')
   }
   const selected = book.selected
+  const showingSkim = skimming && !!skim.run && !!settings.key
+  const aiGuideOpen = !!dialog?.forGuide || !!reviewPage || (showingSkim && panel)
+  function review() {
+    if (!settings.key) setDialog({ forGuide: true })
+    else setReviewPage(reader.current?.currentPage ?? 1)
+  }
+  function showAiGuide() {
+    if (!settings.key || !skim.run) return review()
+    setSkimming(true)
+    setPanel(true)
+  }
 
   return <>
     {!focus && <Header paper={paper} choose={() => choose()} sample={sample} configure={configure} connected={!!settings.key}
+      aiGuideOpen={aiGuideOpen} explaining={skim.run?.status === 'running'} showAiGuide={showAiGuide}
       showOcr={() => ocr.setOpen(true)} scanning={!!ocr.progress || !!ocr.picking}
       importBackup={importBackup} showGuides={() => setShowGuides(true)}
       showLibrary={() => { reader.current?.flush(); setShowLibrary(true) }}/>}
@@ -139,11 +165,16 @@ function Workspace({ paper, entry, available, savedOcr, choose, removed, sample,
     </div>}
     <main className="workspace">
       <Reader ref={reader} paper={paper} ocr={ocr} notes={book.notes} active={selected?.id} panelOpen={panel && !focus}
-        guide={plan} showGuide={() => { setTab('guide'); setPanel(true) }}
+        skim={showingSkim ? {
+          items: skim.items, current: skim.current, opacity: skim.opacity, visible: skim.visible, step: skim.step,
+          choose: item => { skim.choose(item, false); setPanel(true); setFocus(false) },
+        } : undefined}
+        guide={showingSkim ? undefined : plan} showGuide={() => { setTab('guide'); setPanel(true) }}
         moveLine={line => changeGuide({ line })} pauseGuide={() => selectGuide(null)}
         bookmarks={book.bookmarks} toggleBookmark={book.toggleBookmark}
         showPanel={() => setPanel(true)} focus={focus} toggleFocus={() => setFocus(!focus)}
         onSelect={(selection, color) => {
+          leaveSkimming()
           book.highlight(selection, color, settings)
           setTab('explain')
           setPanel(true)
@@ -153,7 +184,22 @@ function Workspace({ paper, entry, available, savedOcr, choose, removed, sample,
       />
       {panel && !focus && <>
         <button className="panel-scrim" aria-label="Return to PDF" onClick={() => setPanel(false)}/>
-        <Assistant note={selected} data={book.data} paper={paper} tab={tab} setTab={setTab} settings={settings}
+        {showingSkim ? <Suspense fallback={null}><SkimPanel guide={skim} configure={configure} review={review}
+          close={leaveSkimming}
+          view={() => { if (skim.current) jump(skim.current.page, skim.current.fraction) }}
+          save={async item => {
+            const note = await reader.current?.skimNote(item)
+            if (note) book.saveSkim(note)
+          }}
+          listen={async item => {
+            const note = await reader.current?.skimNote(item)
+            if (note) reader.current?.listenToAnswer(note)
+            if (matchMedia('(max-width: 860px)').matches) setPanel(false)
+          }}/></Suspense> : <Assistant note={selected} data={book.data} paper={paper} tab={tab} setTab={setTab} settings={settings}
+          listenToAnswer={() => {
+            reader.current?.listenToAnswer()
+            if (matchMedia('(max-width: 860px)').matches) setPanel(false)
+          }}
           showGuides={() => setShowGuides(true)} guide={plan && {
             plan, index, jump, change: changeGuide, pause: () => selectGuide(null),
             search: () => {
@@ -179,9 +225,22 @@ function Workspace({ paper, entry, available, savedOcr, choose, removed, sample,
             else void book.explain(selected, settings, question)
           }}
           stop={() => { if (selected) book.cancel(selected.id) }} configure={configure}
-        />
+        />}
       </>}
     </main>
+    {reviewPage && settings.key && <Suspense fallback={null}><AiGuideDialog current={reviewPage} paper={paper} ocr={ocr.pages} settings={settings}
+      close={() => setReviewPage(undefined)}
+      recognize={page => {
+        setReviewPage(undefined)
+        jump(page)
+        ocr.setOpen(true)
+      }}
+      start={plan => {
+        setReviewPage(undefined)
+        setSkimming(true)
+        setPanel(true)
+        skim.start(plan)
+      }}/></Suspense>}
     {showGuides && <GuideDialog reading={book.reading} choose={selectGuide} close={() => setShowGuides(false)}/>}
     {showLibrary && <LibraryDialog paper={paper} notebook={book.data} close={() => setShowLibrary(false)}
       choose={choose} removed={removed}/>}
@@ -191,12 +250,13 @@ function Workspace({ paper, entry, available, savedOcr, choose, removed, sample,
         showNote(deleted)
         setDeleted(null)
       }}>Undo</button></div>}
-    {dialog && <SettingsDialog initial={settings} pending={!!dialog.note} close={() => setDialog(null)}
+    {dialog && <SettingsDialog initial={settings} forGuide={dialog.forGuide} pending={!!dialog.note} close={() => setDialog(null)}
       save={config => {
         if (settings.key !== config.key || settings.provider !== config.provider) book.cancelAll()
         save(config)
         setDialog(null)
-        if (config.key && dialog.note) void book.explain(dialog.note, config, dialog.question)
+        if (config.key && dialog.forGuide) setReviewPage(reader.current?.currentPage ?? 1)
+        else if (config.key && dialog.note) void book.explain(dialog.note, config, dialog.question)
         else message(config.key ? 'AI settings saved for this tab.' : 'API key removed from this tab.')
       }}/>}
   </>
@@ -206,7 +266,7 @@ export function App() {
   const [current, setCurrent] = useState<DocumentState | null>(null)
   const [previous, setPrevious] = useState<LibraryEntry | null>(null)
   const [keep, setKeep] = useState(false)
-  const [needsPermission, setNeedsPermission] = useState(false)
+  const [recovery, setRecovery] = useState<Recovery>()
   const paper = current?.paper
   const [settings, setSettings] = useState(readPreferences)
   const [loading, setLoading] = useState(true)
@@ -233,7 +293,7 @@ export function App() {
     try {
       const next = await openWorkspace(options, controller.signal)
       if (!controller.signal.aborted) {
-        setNeedsPermission(next.recovery === 'permission')
+        setRecovery(next.recovery)
         setToast(next.warning)
         // Keep the open paper visible until its replacement has been verified.
         if (options.resume && next.recovery) return next.recovery
@@ -288,12 +348,12 @@ export function App() {
     if (previous && entry) {
       if (entry.hash !== previous.hash) {
         setKeep(false)
-        setNeedsPermission(false)
+        setRecovery(undefined)
       }
       setPrevious(entry)
     }
     setToast('')
-    if (action === 'resume' && (entry?.kept || entry?.linked)) {
+    if (action === 'resume' && entry && (entry.kept || entry.linked || library.sessionFile(entry.hash))) {
       const recovery = await load({ resume: entry.hash, keep: previous?.hash === entry.hash && keep && !entry.kept })
       if (recovery !== 'locate') return
     }
@@ -333,7 +393,8 @@ export function App() {
           void load()
         }
       }}/>}
-    {previous && <ResumePaper entry={previous} needsPermission={needsPermission} error={toast} keep={keep} setKeep={setKeep}
+    {previous && <ResumePaper entry={previous} recovery={recovery} error={toast} keep={keep} setKeep={setKeep}
+      update={entry => { setPrevious(entry); setRecovery(undefined); setToast('') }}
       choose={choose} sample={() => void load({ sample: 'paper' })}/>}
     {!paper && !previous && !loading && <div className="fallback"><img src="/mark.svg" alt="" width={48}/><h1>ResearchPal</h1>
       <button className="button primary" onClick={() => choose()}><FolderOpen /> Open PDF</button></div>}

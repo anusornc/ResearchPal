@@ -1,3 +1,5 @@
+import { hasMacFiles } from './macFiles.ts'
+
 // These browser extensions are optional even when FileSystemFileHandle exists.
 type Picker = (options: {
   id: string, multiple: false, types: { description: string, accept: Record<string, string[]> }[]
@@ -12,14 +14,14 @@ type ReadableHandle = FileSystemFileHandle & {
 export interface SelectedPdf { file: File, handle?: FileSystemFileHandle }
 
 export function canLinkPdf() {
-  return typeof (window as PickerWindow).showOpenFilePicker === 'function'
+  return hasMacFiles() || typeof (window as PickerWindow).showOpenFilePicker === 'function'
 }
 
 // Call directly from the click so the browser can present a native picker.
 // A cancelled dialog must never be followed by a second, legacy file prompt.
 export async function pickPdf(fallback: () => void): Promise<SelectedPdf | undefined> {
   const browser = window as PickerWindow
-  if (!browser.showOpenFilePicker) { fallback(); return }
+  if (hasMacFiles() || !browser.showOpenFilePicker) { fallback(); return }
   let handle: FileSystemFileHandle | undefined
   try {
     const files = await browser.showOpenFilePicker({

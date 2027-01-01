@@ -103,6 +103,10 @@ const headings: Record<Section, RegExp> = {
   references: /^(?:references|bibliography|works cited|เอกสารอ้างอิง|บรรณานุกรม)$/i,
 }
 
+export function inlineAbstract(text: string) {
+  return text.match(/^(?:abstract|summary|บทคัดย่อ)\s*[:—–-]\s*(?=\S)/i)?.[0] ?? ''
+}
+
 export function detectSection(text: string): Section | undefined {
   const title = cleanText(text).normalize('NFC').replaceAll('\u0e4d\u0e32', 'ำ')
     .replace(/^(?:บทที่\s*)?(?:[\d๐-๙]+(?:\.[\d๐-๙]+)*|[IVX]+)(?:[.)]\s*|\s+)/i, '')

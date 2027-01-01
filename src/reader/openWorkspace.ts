@@ -4,6 +4,7 @@ import { getLastPaper, selectPaper } from './storage.ts'
 import type { OcrPages } from '../ocr/model.ts'
 import { recoverTabFile, rememberTab, tabPaper } from './tabFile.ts'
 import { readLinkedFile, type Recovery } from './fileAccess.ts'
+import { forgetMacFile, readMacFile, rememberMacFile, type PdfLink } from './macFiles.ts'
 
 export interface DocumentState {
   paper: Paper
@@ -31,7 +32,7 @@ interface OpenResult {
 
 export async function openWorkspace(options: OpenOptions, signal: AbortSignal): Promise<OpenResult> {
   const { handle, resume, startup, sample, keep } = options
-  let linkedFile = handle
+  let linkedFile: PdfLink | undefined = handle
   let { file, expected } = options
   let previous: LibraryEntry | null = null
   let warning = ''
@@ -47,10 +48,12 @@ export async function openWorkspace(options: OpenOptions, signal: AbortSignal): 
       previous = last
       const copy = last.kept && await library.file(hash).catch(() => undefined)
       if (copy) file = new File([copy], last.name, { type: 'application/pdf' })
+      if (resume && !last.kept && !last.linked) file = library.sessionFile(hash)
       if (!file && last.linked) {
         linkedFile = await library.original(hash).catch(() => undefined)
         signal.throwIfAborted()
-        const result = linkedFile ? await readLinkedFile(linkedFile, !!resume) : 'locate'
+        const result = !linkedFile ? 'locate' : linkedFile.kind === 'mac-pdf'
+          ? await readMacFile(linkedFile, signal) : await readLinkedFile(linkedFile, !!resume)
         if (typeof result === 'string') {
           if (result === 'blocked') warning = 'The browser blocked read access. Choose the original PDF to reconnect it.'
           else if (result === 'locate') warning = 'The linked PDF is unavailable. Choose the original file to reconnect it.'
@@ -84,11 +87,16 @@ export async function openWorkspace(options: OpenOptions, signal: AbortSignal): 
     signal.throwIfAborted()
     entry = await library.visit(info)
     // Only associate a new location after openPaper has checked the contents.
-    if (handle && file && !signal.aborted) {
+    if (options.file && !signal.aborted) {
       try {
-        await library.link(paper.hash, handle)
-        entry.linked = true
+        linkedFile = handle ?? await rememberMacFile(options.file.name)
+        if (linkedFile) {
+          signal.throwIfAborted()
+          await library.link(paper.hash, linkedFile)
+          entry.linked = true
+        }
       } catch {
+        await forgetMacFile(linkedFile)
         warning = 'The PDF opened, but the browser could not remember its location. You can keep a copy in Library.'
       }
     }
@@ -113,7 +121,9 @@ export async function openWorkspace(options: OpenOptions, signal: AbortSignal): 
     signal.throwIfAborted()
   }
   if (!paper.sample) {
-    rememberTab(paper.hash, entry.kept ? undefined : entry.linked && linkedFile ? linkedFile : file)
+    if (file && available && !entry.kept && !entry.linked) library.rememberFile(paper.hash, file)
+    const source = entry.linked ? (linkedFile?.kind === 'file' ? linkedFile : undefined) : file
+    rememberTab(paper.hash, entry.kept ? undefined : source)
     selectPaper(paper.hash)
   } else if (!startup) {
     rememberTab()

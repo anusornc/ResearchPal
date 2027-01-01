@@ -4,6 +4,7 @@ import { CapacitorHttp } from '@capacitor/core'
 import { Filesystem } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
 import { explainOnDevice, shareExport } from '../src/tablet/native.ts'
+import { providers } from '../src/shared/contracts.ts'
 
 vi.mock('@capacitor/core', () => ({ CapacitorHttp: { request: vi.fn() } }))
 vi.mock('@capacitor/filesystem', () => ({
@@ -70,4 +71,26 @@ test('custom scheme web views use the same document ID as the browser', async ()
     expect(randomId()).toMatch(/^[a-f0-9]{32}$/)
     expect(await documentHash(paper)).toBe(expected)
   } finally { vi.unstubAllGlobals() }
+})
+
+test.each(['openai', 'agnes'] as const)('guides tablet readers through the validated %s skimming contract', async provider => {
+  const { skimOnDevice } = await import('../src/tablet/native.ts')
+  const result = { highlights: [{ id: 1, category: 'goal', explanation: 'Purpose of the study.' }] }
+  const text = JSON.stringify(result)
+  vi.mocked(CapacitorHttp.request).mockResolvedValueOnce({
+    data: provider === 'agnes' ? { choices: [{ message: { content: text } }] }
+      : { output: [{ type: 'message', content: [{ type: 'output_text', text }] }] },
+    headers: {}, status: 200, url: '',
+  })
+  const body = { provider, model: providers[provider].model, language: 'English', sentences: [{ page: 4, text: 'Purpose.' }] }
+  const response = await skimOnDevice(body, key, new AbortController().signal)
+  expect(await response.json()).toEqual(result)
+  const request = vi.mocked(CapacitorHttp.request).mock.calls.at(-1)![0]
+  if (provider === 'agnes') expect(request.url).toBe('https://apihub.agnes-ai.com/v1/chat/completions')
+  expect(request.headers?.Authorization).toBe('Bearer ' + key)
+  expect(request.data.model).toBe(body.model)
+  expect(JSON.stringify(request.data)).not.toContain(key)
+  const content = provider === 'agnes' ? request.data.messages[1].content : request.data.input
+  expect(JSON.parse(content)).toEqual({ sentences: [{ id: 1, page: 4, text: 'Purpose.' }] })
+  expect(request.disableRedirects).toBe(true)
 })

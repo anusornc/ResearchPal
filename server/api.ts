@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { requestSchema, validKey } from '../src/shared/contracts.ts'
-import { explain, ProviderError, type Transport } from './providers.ts'
+import { requestSchema, skimRequestSchema, validKey } from '../src/shared/contracts.ts'
+import { explain, skim, ProviderError, type Transport } from './providers.ts'
 
 export function isLocalHost(host?: string): boolean {
   return /^(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/.test(host ?? '')
@@ -15,7 +15,8 @@ async function readBody(req: IncomingMessage) {
     chunks.push(chunk)
   }
   try {
-    return requestSchema.parse(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+    const schema = req.url === '/api/skim' ? skimRequestSchema : requestSchema
+    return schema.parse(JSON.parse(Buffer.concat(chunks).toString('utf8')))
   } catch {
     throw new ProviderError(400, 'Invalid request. Check the model and selected text.')
   }
@@ -27,7 +28,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, trans
   const reject = (status: number, error: string) => {
     res.writeHead(status).end(JSON.stringify({ error }))
   }
-  if (req.url !== '/api/explain') return reject(404, 'Unknown route.')
+  if (req.url !== '/api/explain' && req.url !== '/api/skim') return reject(404, 'Unknown route.')
   if (req.method !== 'POST') return reject(405, 'POST required.')
   const { host, origin, authorization } = req.headers
   if (!isLocalHost(host) || origin !== 'http://' + host) return reject(403, 'Use the local ResearchPal app.')
@@ -39,8 +40,9 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, trans
   res.on('close', () => controller.abort())
   try {
     const input = await readBody(req)
-    const answer = await explain(input, key.data, transport, controller.signal)
-    res.writeHead(200).end(JSON.stringify({ answer }))
+    const result = 'sentences' in input ? await skim(input, key.data, transport, controller.signal)
+      : { answer: await explain(input, key.data, transport, controller.signal) }
+    res.writeHead(200).end(JSON.stringify(result))
   } catch (error) {
     if (error instanceof ProviderError) return reject(error.status, error.message)
     reject(500, 'Unable to explain this passage.')

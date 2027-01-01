@@ -3,13 +3,14 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { OcrPages } from '../ocr/model.ts'
 import type { Note, Passage } from './annotations.ts'
 import type { Paper } from './pdf.ts'
+import { macSpeech, preferredVoice } from './macSpeech.ts'
 import { pageLines } from './readingLines.ts'
-import { speechLanguage, speechParts, speechText, type SpeechPart } from './speech.ts'
+import { narrationLines, speechLanguage, speechParts, speechText, type SpeechPart } from './speech.ts'
 
 type Lines = Awaited<ReturnType<typeof pageLines>>
 export type SpokenLine = Lines[number]
 type Scope = 'paper' | 'page' | 'highlight' | 'answer' | 'selection' | 'line'
-type Track = { page: number, parts: SpeechPart[], lines: Lines, index: number }
+type Track = { page: number, parts: SpeechPart[], lines: Lines, index: number, preview?: boolean }
 export const speeds = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
 const key = 'researchpal:v1:speech'
 
@@ -24,8 +25,19 @@ function preferences() {
 }
 
 function useLocalVoices() {
+  const [mac, setMac] = useState(macSpeech)
   const [voices, setVoices] = useState<LocalVoice[]>()
   useEffect(() => {
+    if (mac) {
+      let current = true
+      void mac.voices().then(result => {
+        if (!current) return
+        const local = result.voices.filter(v => v.localService === true)
+        if (local.length) setVoices(local)
+        else setMac(undefined)
+      }).catch(() => { if (current) setMac(undefined) })
+      return () => { current = false }
+    }
     if (androidSpeech) {
       void androidSpeech.voices().then(({ voices }) => setVoices(voices.filter(v => v.localService))).catch(() => setVoices([]))
       return
@@ -48,11 +60,12 @@ function useLocalVoices() {
       clearTimeout(timer)
       engine.removeEventListener('voiceschanged', changed)
     }
-  }, [])
-  return { loadingVoices: !voices, voices: voices ?? [] }
+  }, [mac])
+  return { mac, loadingVoices: !voices, voices: voices ?? [] }
 }
 
 export interface SpeechOptions {
+  playAnswer?: boolean
   paper: Paper
   ocr: OcrPages
   mark: (line?: SpokenLine) => void
@@ -72,17 +85,19 @@ function excerpt(scope: Scope, { line, selection, note }: SpeechOptions) {
 
 export function useSpeech(options: SpeechOptions) {
   const { paper, ocr, mark, goTo, selection, line } = options
-  const [scope, setScope] = useState<Scope>(selection ? 'selection' : line ? 'line' : 'paper')
-  const { loadingVoices, voices } = useLocalVoices()
+  const [scope, setScope] = useState<Scope>(options.playAnswer ? 'answer' : selection ? 'selection' : line ? 'line' : 'paper')
+  const { mac, loadingVoices, voices } = useLocalVoices()
   const [settings, setSettings] = useState(preferences)
   const selected = voices.find(v => v.voiceURI === settings.voice)
   const [track, setTrack] = useState<Track>()
   const [loading, setLoading] = useState<number>()
   const [paused, setPaused] = useState(false)
+  const [word, setWord] = useState<{ start: number, end: number }>()
   const [message, setMessage] = useState('')
   const request = useRef(0)
   const active = useRef<SpeechSynthesisUtterance | null>(null)
   const part = track?.parts[track.index]
+  const voice = selected ?? preferredVoice(voices, speechLanguage(part?.text ?? ''))
   const clip = excerpt(scope, options)
   useEffect(() => {
     if (scope === 'paper' || scope === 'page') return
@@ -109,9 +124,15 @@ export function useSpeech(options: SpeechOptions) {
     setLoading(page)
     setTrack(undefined)
     try {
-      const lines = await pageLines(paper.pdf, page, ocr.get(page))
+      let lines = await pageLines(paper.pdf, page, ocr.get(page))
       if (request.current !== id) return
-      const parts = speechParts(lines)
+      if (mac && scope === 'paper' && lines.length) {
+        const neighbor = page === paper.pdf.numPages ? page - 1 : page + 1
+        const adjacent = neighbor > 0 ? await pageLines(paper.pdf, neighbor, ocr.get(neighbor)).catch(() => []) : []
+        if (request.current !== id) return
+        lines = narrationLines(lines, adjacent)
+      }
+      const parts = speechParts(lines, mac ? 'mac' : undefined)
       if (!parts.length) {
         goTo(page)
         return stop('Page ' + page + ' has no readable text. Use OCR to recognize it.')
@@ -125,6 +146,7 @@ export function useSpeech(options: SpeechOptions) {
 
   function step(delta: number) {
     if (!track) return
+    if (track.preview) return stop()
     const index = track.index + delta
     if (index >= 0 && index < track.parts.length) setTrack({ ...track, index })
     else if (scope === 'paper' && track.page + delta > 0 && track.page + delta <= paper.pdf.numPages) {
@@ -135,8 +157,7 @@ export function useSpeech(options: SpeechOptions) {
   const ended = useEffectEvent(() => step(1))
   const chooseVoice = useEffectEvent((text: string) => {
     const language = speechLanguage(text)
-    const matches = voices.filter(v => v.lang.toLowerCase().split(/[-_]/)[0] === language)
-    const local = selected ?? matches.find(v => v.default) ?? matches.find(v => v.name === 'Samantha') ?? matches[0]
+    const local = selected ?? preferredVoice(voices, language)
     if (!local?.localService) {
       stop('Choose an installed ' + (language === 'th' ? 'Thai' : 'English') + ' voice to read this passage.')
       return
@@ -166,25 +187,31 @@ export function useSpeech(options: SpeechOptions) {
   useEffect(() => {
     if (!track || !part) return
     if (part.lines.length) mark(track.lines[part.lines[0]!.index])
-    const native = androidSpeech
-    if (native) {
+    const follow = (offset: number, length?: number) => {
+      if (length && offset >= 0 && offset + length <= part.text.length) setWord({ start: offset, end: offset + length })
+      const line = part.lines.findLast(line => line.at <= offset)
+      if (line) mark(track.lines[line.index])
+    }
+    if (mac || androidSpeech) {
       const voice = chooseVoice(part.text)
       if (!voice || paused) return () => mark()
       let current = true
-      void native.speak({ voiceURI: voice.voiceURI, rate: settings.rate, text: part.text }).then(() => {
+      const options = { voiceURI: voice.voiceURI, rate: settings.rate, text: part.text }
+      const playback = mac ? mac.speak(options, follow) : androidSpeech!.speak(options)
+      void playback.then(() => {
         if (current) ended()
       }).catch(() => { if (current) stop('Could not play this local voice.') })
       return () => {
         current = false
+        setWord(undefined)
         mark()
-        void native.cancel().catch(() => {})
+        void (mac ? mac.control('cancel') : androidSpeech!.cancel()).catch(() => {})
       }
     }
     const item = new SpeechSynthesisUtterance(part.text)
     item.onboundary = event => {
       if (active.current !== item) return
-      const line = part.lines.findLast(line => line.at <= event.charIndex)
-      if (line) mark(track.lines[line.index])
+      follow(event.charIndex)
     }
     item.onend = () => {
       if (active.current !== item) return
@@ -203,17 +230,24 @@ export function useSpeech(options: SpeechOptions) {
       active.current = null
       window.speechSynthesis.cancel()
     }
-  }, [track, part, settings, mark, androidSpeech && paused])
+  }, [track, part, settings, mark, mac, androidSpeech && paused])
 
   function toggle(page: number) {
     if (!track) {
       if (scope === 'page' || scope === 'paper') return void load(page)
       if (!clip?.text) return
-      const parts = speechText(clip.text)
+      const parts = speechText(clip.text, mac ? 'mac' : undefined)
       if (!parts.length) return stop('This selection has no readable text.')
       setMessage('')
       if (scope !== 'line') goTo(clip.page, clip.fraction)
       setTrack({ page: clip.page, parts, lines: [], index: 0 })
+      return
+    }
+    if (mac) {
+      if (mac.active) {
+        void mac.control(paused ? 'resume' : 'pause').catch(() => stop('Could not control this voice. Try playing again.'))
+      } else if (paused) setTrack({ ...track })
+      setPaused(!paused)
       return
     }
     if (androidSpeech) {
@@ -228,11 +262,22 @@ export function useSpeech(options: SpeechOptions) {
     setPaused(!paused)
   }
 
+  function preview(page: number) {
+    if (!mac || !voice) return
+    if (track?.preview) return stop()
+    const lang = voice.lang.slice(0, 2)
+    const text = lang === 'th' ? 'ลองฟังเสียงนี้ แล้วเลือกความเร็วที่คุณชอบ'
+      : lang === 'en' ? 'Here’s how I sound when I read a passage at this speed.' : voice.name
+    setMessage('')
+    setTrack({ page, parts: [{ text, lines: [] }], lines: [], index: 0, preview: true })
+  }
+
   return {
+    mac: !!mac, voice, preview, word,
     voices, loadingVoices, settings: { ...settings, voice: selected?.voiceURI ?? '' }, configure,
     track, part, paused, loading, message, toggle, step, stop, scope,
     changeScope(next: Scope) { stop(); setScope(next) },
-    canBack: !!track && (track.index > 0 || scope === 'paper' && track.page > 1),
-    canNext: !!track && (track.index + 1 < track.parts.length || scope === 'paper' && track.page < paper.pdf.numPages),
+    canBack: !!track && !track.preview && (track.index > 0 || scope === 'paper' && track.page > 1),
+    canNext: !!track && !track.preview && (track.index + 1 < track.parts.length || scope === 'paper' && track.page < paper.pdf.numPages),
   }
 }

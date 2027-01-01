@@ -3,6 +3,7 @@ import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 
 export type Sample = 'paper' | 'scan'
+export const maxPdfSize = 120 * 1024 * 1024
 
 export interface Paper {
   name: string
@@ -15,7 +16,7 @@ export interface Paper {
 }
 
 export async function openPaper(file: File | undefined, signal: AbortSignal, expectedHash?: string, sample: Sample = 'paper'): Promise<Paper> {
-  if (file && file.size > 120 * 1024 * 1024) throw new Error('Choose a PDF smaller than 120 MB.')
+  if (file && file.size > maxPdfSize) throw new Error('Choose a PDF smaller than 120 MB.')
   const path = sample === 'scan' ? '/scanned-reading.pdf' : '/spacing-effect.pdf'
   const name = file?.name ?? (sample === 'scan' ? 'Reading a small study.pdf' : 'The Spacing Effect in Human Memory.pdf')
   const blob: Blob = file ?? await (await fetch(path, { signal })).blob()

@@ -75,13 +75,17 @@ try {
   }
   const compile = (...extra: string[]) => {
     run('xcrun', 'swiftc', '-swift-version', '6', '-module-cache-path', cache, '-target', process.arch === 'arm64'
-      ? 'arm64-apple-macosx26.0' : 'x86_64-apple-macosx26.0', '-O', ...extra, 'macos/main.swift', '-o', binary)
+      ? 'arm64-apple-macosx26.0' : 'x86_64-apple-macosx26.0', '-O', ...extra, 'macos/main.swift', 'macos/Speech.swift',
+      'macos/PDFLinks.swift', '-o', binary)
     run('codesign', '--force', '--sign', '-', app)
     run('codesign', '--verify', '--deep', '--strict', app)
   }
   if (smoke) {
+    const fixture = join(resources, 'fixture-provider.ts')
+    cpSync('tests/e2e/fixture-provider.ts', fixture)
     compile('-D', 'SMOKE', 'macos/Smoke.swift')
     execFileSync(binary, { stdio: 'inherit', timeout: 60000, killSignal: 'SIGKILL' })
+    rmSync(fixture)
   }
   compile()
   const target = resolve('output/ResearchPal.app')

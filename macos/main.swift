@@ -2,9 +2,13 @@ import AppKit
 import UniformTypeIdentifiers
 import WebKit
 
+typealias ReaderReply = @MainActor @Sendable (Any?, String?) -> Void
+
 @MainActor
 final class ReaderApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate,
-                       WKScriptMessageHandler, WKDownloadDelegate, NSMenuItemValidation {
+                       WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKDownloadDelegate, NSMenuItemValidation {
+    private let speech = MacSpeech()
+    let pdfLinks = PDFLinks()
     private let server = Process()
     private let lifetime = Pipe()
     private let output = Pipe()
@@ -18,6 +22,7 @@ final class ReaderApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
     private var downloads: [WKDownload: (temporary: URL, destination: URL)] = [:]
     #if SMOKE
     var smokePassed = false
+    var smokeSelection: [URL]?
     private let port = 49182
     #else
     private let port = 49181
@@ -28,10 +33,14 @@ final class ReaderApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
         installMenus()
         let config = WKWebViewConfiguration()
         config.userContentController.add(self, name: "reader")
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "researchPalSpeech")
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "researchPalFiles")
         #if SMOKE
         config.websiteDataStore = .nonPersistent()
         #endif
-        reader = WKWebView(frame: .zero, configuration: config)
+        let webView = ReaderWebView(frame: .zero, configuration: config)
+        webView.links = pdfLinks
+        reader = webView
         reader.navigationDelegate = self
         reader.uiDelegate = self
         window = NSWindow(contentRect: NSMakeRect(0, 0, 1280, 820),
@@ -56,7 +65,11 @@ final class ReaderApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
     private func startServer() {
         server.currentDirectoryURL = Bundle.main.resourceURL!
         server.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/node")
-        server.arguments = ["--experimental-strip-types", "server/main.ts", "--desktop"]
+        var arguments = ["--experimental-strip-types"]
+        #if SMOKE
+        arguments += ["--import", "./fixture-provider.ts"]
+        #endif
+        server.arguments = arguments + ["server/main.ts", "--desktop"]
         server.environment = ["PORT": String(port)]
         server.standardInput = lifetime
         server.standardOutput = output
@@ -85,6 +98,7 @@ final class ReaderApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
     private func fail(_ message: String) {
         guard !stopping else { return }
         stopping = true
+        speech.stop()
         reader?.stopLoading()
         reader?.isHidden = true
         #if SMOKE
@@ -103,6 +117,7 @@ final class ReaderApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
 
     func applicationWillTerminate(_ notification: Notification) {
         stopping = true
+        speech.stop()
         try? lifetime.fileHandleForWriting.close()
         if server.isRunning { server.terminate() }
         #if SMOKE
@@ -122,8 +137,32 @@ final class ReaderApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
         if ready { openPDF() }
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        ready = false
+        hasPaper = false
+        pdfLinks.reopening = nil
+        pdfLinks.selected([])
+        speech.stop()
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping ReaderReply) {
+        let source = message.frameInfo.securityOrigin
+        guard ready, message.webView === reader, message.frameInfo.isMainFrame,
+              source.protocol == "http", source.host == "127.0.0.1", source.port == port else {
+            replyHandler(nil, "Only the local reader can use the Mac app")
+            return
+        }
+        switch message.name {
+        case "researchPalSpeech": speech.handle(message.body, in: reader, reply: replyHandler)
+        case "researchPalFiles": pdfLinks.handle(message.body, in: reader, reply: replyHandler)
+        default: replyHandler(nil, "Unknown request")
+        }
+    }
+
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let state = message.body as? String,
+        guard message.webView === reader, message.frameInfo.isMainFrame, let state = message.body as? String,
+              message.frameInfo.securityOrigin.protocol == "http",
               message.frameInfo.securityOrigin.host == "127.0.0.1",
               message.frameInfo.securityOrigin.port == port else { return }
         switch state {
@@ -132,8 +171,8 @@ final class ReaderApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
             if pendingPDF != nil { openPDF() }
         case "paper": hasPaper = true
         case "empty": hasPaper = false
-        case "json": pickerType = .json
-        case "pdf": pickerType = .pdf
+        case "json": pickerType = .json; pdfLinks.reopening = nil
+        case "pdf": pickerType = .pdf; pdfLinks.reopening = nil
         default: break
         }
     }
@@ -146,17 +185,41 @@ final class ReaderApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void) {
-        guard ready, frame.isMainFrame else { completionHandler(nil); return }
-        if pickerType == .pdf, let url = pendingPDF {
-            pendingPDF = nil
+        let source = frame.securityOrigin
+        guard ready, webView === reader, frame.isMainFrame, source.protocol == "http",
+              source.host == "127.0.0.1", source.port == port else { completionHandler(nil); return }
+        if let url = pdfLinks.reopening {
+            pdfLinks.reopening = nil
             completionHandler([url])
             return
         }
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [pickerType]
-        panel.beginSheetModal(for: window) { result in
-            completionHandler(result == .OK ? panel.urls : nil)
+        if pickerType == .pdf, let url = pendingPDF {
+            pendingPDF = nil
+            pdfLinks.selected([url])
+            completionHandler([url])
+            return
         }
+        let type = pickerType
+        let complete: @MainActor ([URL]?) -> Void = { urls in
+            if type == .pdf { self.pdfLinks.selected(urls ?? []) }
+            completionHandler(urls)
+        }
+        #if SMOKE
+        guard let urls = smokeSelection, parameters.allowsMultipleSelection || urls.count == 1 else {
+            fail("Unexpected system file picker while reopening a Library paper")
+            completionHandler(nil)
+            return
+        }
+        smokeSelection = nil
+        complete(urls)
+        #else
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [type]
+        panel.allowsMultipleSelection = type == .pdf && parameters.allowsMultipleSelection
+        panel.beginSheetModal(for: window) { result in
+            complete(result == .OK ? panel.urls : nil)
+        }
+        #endif
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,

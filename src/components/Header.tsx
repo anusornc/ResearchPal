@@ -1,6 +1,6 @@
 import { tablet } from '../shared/platform.ts'
 import { usePopup } from './usePopup.ts'
-import { BookOpen, ChevronDown, Compass, Download, FileText, FolderOpen, LibraryBig, ScanText, Settings2, ShieldCheck, Upload } from 'lucide-react'
+import { BookOpen, ChevronDown, Compass, Download, FileText, FolderOpen, LibraryBig, LoaderCircle, ScanText, Settings2, ShieldCheck, Sparkles, Upload } from 'lucide-react'
 import { useLegal } from '../legal/LegalDialog.tsx'
 import { download, type Paper, type Sample } from '../reader/pdf.ts'
 
@@ -8,6 +8,9 @@ interface HeaderProps {
   paper: Paper
   connected: boolean
   showGuides: () => void
+  showAiGuide: () => void
+  aiGuideOpen: boolean
+  explaining: boolean
   showOcr: () => void
   scanning: boolean
   showLibrary: () => void
@@ -21,7 +24,8 @@ export function Brand() {
   return <div className="brand"><img src="/mark.svg" alt="" width={34} height={34}/><span>ResearchPal</span></div>
 }
 
-export function Header({ paper, connected, choose, sample, configure, showLibrary, showGuides, showOcr, scanning, importBackup }: HeaderProps) {
+export function Header({ paper, connected, choose, sample, configure, showLibrary, showGuides,
+  showAiGuide, aiGuideOpen, explaining, showOcr, scanning, importBackup }: HeaderProps) {
   const { open, setOpen, menu } = usePopup()
   const showDocument = useLegal()
   return <header className="topbar">
@@ -42,7 +46,11 @@ export function Header({ paper, connected, choose, sample, configure, showLibrar
       </div>}
     </div>
     <div className="header-actions">
-      <button className="button settings-trigger guide-trigger" aria-label="Reading guide" title="Reading guide" onClick={showGuides}>
+      <button className="button settings-trigger guide-trigger" aria-label="AI Guide" title="AI Guide"
+        aria-expanded={aiGuideOpen} onClick={showAiGuide}>
+        {explaining ? <LoaderCircle className="spin"/> : <Sparkles/>}<span>AI Guide</span>
+      </button>
+      <button className="button settings-trigger" aria-label="Reading guide" title="Reading guide" onClick={showGuides}>
         <Compass/><span>Reading guide</span>
       </button>
       <button className="button settings-trigger" aria-label="Library" title="Library" onClick={showLibrary}>

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   AlignLeft, ArrowUp, Bookmark, BookOpen, Check, ChevronDown, Compass, Copy, Ellipsis,
   Globe2, Highlighter, KeyRound, Lightbulb, Link2, LoaderCircle, PanelRightClose, Pencil, RefreshCw,
-  Sparkles, Trash2, X,
+  Sparkles, Trash2, Volume2, X,
 } from 'lucide-react'
 import { exampleFor, type MarkColor, type Note } from '../reader/annotations.ts'
 import { answerFor, editAnswer } from '../reader/guides.ts'
@@ -16,6 +16,7 @@ import { IconButton, Palette, Switch } from './Controls.tsx'
 
 export type AssistantTab = 'explain' | 'highlights' | 'bookmarks' | 'guide'
 interface AssistantProps extends NotebookProps {
+  listenToAnswer: () => void
   guide?: GuideControls
   showGuides: () => void
   editMemo: (text: string) => void
@@ -119,6 +120,7 @@ function ExplainView(props: AssistantProps & { note: Note }) {
           <h2>Explanation</h2>
           {example && <span className="sample-tag" title="A prewritten example. No provider was contacted.">Sample</span>}
           <div className="actions">
+            <IconButton label="Listen to explanation" onClick={props.listenToAnswer}><Volume2/></IconButton>
             {hasKey && <IconButton label="Regenerate explanation" disabled={state?.loading} onClick={() => ask()}><RefreshCw/></IconButton>}
             <CopyButton text={note.answer + (example ? '\n\n' + example : '')} message={message}/>
           </div>

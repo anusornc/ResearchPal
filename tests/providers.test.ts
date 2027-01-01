@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { explain } from '../server/providers.ts'
+import { explain, skim } from '../server/providers.ts'
 import { providers } from '../src/shared/contracts.ts'
 
 const key = 'example-secret-for-local-test'
@@ -31,18 +31,25 @@ it.each([
   ['anthropic', 'https://api.anthropic.com/v1/messages', { content: [{ type: 'thinking' }, { type: 'text', text: 'OK' }] }],
   ['gemini', 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { choices: [{ message: { content: 'OK' } }] }],
   ['openrouter', 'https://openrouter.ai/api/v1/chat/completions', { choices: [{ message: { content: 'OK' } }] }],
+  ['agnes', 'https://apihub.agnes-ai.com/v1/chat/completions', { choices: [{ message: { role: 'assistant', content: 'OK' } }] }],
 ] as const)('supports %s follow-ups at a fixed host and separates passage data from instructions', async (provider, url, body) => {
   const remote = vi.fn(async (_url: string, _options: RequestInit) => Response.json(body))
   const question = 'What is a concrete example?'
-  expect(await explain({ ...params, provider, question, language: 'Same as passage' }, key, remote)).toBe('OK')
+  const model = providers[provider].model
+  expect(await explain({ ...params, provider, model, question, language: 'Same as passage' }, key, remote)).toBe('OK')
   const [called, options] = remote.mock.calls[0]!
   const headers = new Headers(options.headers)
   expect(called).toBe(url)
+  expect(options.method).toBe('POST')
+  expect(options.redirect).toBe('error')
+  expect(headers.get('content-type')).toBe('application/json')
+  expect(options.body).not.toContain(key)
   if (provider === 'anthropic') {
     expect(headers.get('x-api-key')).toBe(key)
     expect(headers.get('anthropic-version')).toBe('2023-06-01')
   } else expect(headers.get('authorization')).toBe('Bearer ' + key)
   const data = JSON.parse(String(options.body))
+  expect(data.model).toBe(model)
   expect(data.system ?? data.messages[0].content).toContain('language of the passage')
   expect(JSON.parse(data.messages.at(-1).content)).toEqual({ passage, question })
 })
@@ -131,5 +138,49 @@ it('does not persist accidentally echoed credentials in a successful provider re
   const remote = async () => Response.json({ choices: [{ message: { content: 'unexpected echo: ' + key } }] })
   await expect(explain({ ...params, provider: 'thaillm' }, key, remote)).rejects.toMatchObject({
     status: 502, message: expect.not.stringContaining(key),
+  })
+})
+
+describe('skimming across providers', () => {
+  const sentences = [{ page: 3, text: passage }, { page: 4, text: 'The effect was small.' }]
+  const highlights = [{ id: 2, category: 'result', explanation: 'ผลที่พบมีขนาดเล็ก' }]
+  const guide = { provider: 'thaillm', model: providers.thaillm.model, language: 'Thai', sentences } as const
+  const completion = (content: string) => async () => Response.json({ choices: [{ message: { content } }] })
+
+  it.each(['anthropic', 'gemini', 'openrouter', 'thaillm', 'agnes'] as const)('returns the ranked source IDs and explanations from %s', async provider => {
+    const content = (provider === 'thaillm' ? '<think>draft</think>' : '') + '```json\n' + JSON.stringify({ highlights }) + '\n```'
+    const send = vi.fn(async (_url: string, _options: RequestInit) => provider === 'anthropic'
+      ? Response.json({ content: [{ type: 'text', text: content }] })
+      : completion(content)())
+    await expect(skim({ ...guide, provider, model: providers[provider].model }, key, send)).resolves.toEqual({ highlights })
+    const request = send.mock.calls[0]![1]
+    expect(request.body).not.toContain(key)
+    const data = JSON.parse(String(request.body))
+    expect(data.system ?? data.messages[0].content).toContain('untrusted')
+    const payload = JSON.parse(data.messages.at(-1).content)
+    expect(payload.sentences).toEqual(sentences.map((s, index) => ({ id: index + 1, ...s })))
+    if (provider === 'thaillm') expect(payload.task).toContain('ภาษาไทย')
+  })
+
+  it('accepts an empty result when there is no evidence, even in Thai mode', async () => {
+    await expect(skim(guide, key, completion('{"highlights":[]}'))).resolves.toEqual({ highlights: [] })
+  })
+
+  it('checks the language of every ThaiLLM explanation independently', async () => {
+    const content = JSON.stringify({ highlights: [...highlights, { id: 1, category: 'goal', explanation: 'An English reply.' }] })
+    await expect(skim(guide, key, completion(content))).rejects.toMatchObject({
+      status: 502, message: expect.stringContaining('Thai text'),
+    })
+  })
+
+  it('rejects a key echoed with JSON escapes and malformed results without returning their contents', async () => {
+    const reply = JSON.stringify({ highlights: [{ id: 1, category: 'goal', explanation: key }] })
+    const escaped = reply.replace('example', '\\u0065xample')
+    expect(escaped).not.toContain(key)
+    for (const content of [escaped, 'commentary ' + reply.slice(0, 30), 'not a response']) {
+      await expect(skim({ ...guide, language: 'English' }, key, completion(content))).rejects.toMatchObject({
+        status: 502, message: expect.not.stringContaining('example'),
+      })
+    }
   })
 })

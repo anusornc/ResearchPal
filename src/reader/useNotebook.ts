@@ -1,3 +1,4 @@
+import { aiRequest } from './aiRequest.ts'
 import { randomId } from './identifiers.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { providers, type Settings } from '../shared/contracts.ts'
@@ -108,16 +109,7 @@ export function useNotebook(initial: LibraryEntry, available: boolean, message: 
     set({ loading: true, question })
     try {
       const body = { passage: note.text, provider, model, language, question }
-      const res = import.meta.env.MODE === 'tablet'
-        ? await (await import('../tablet/native.ts')).explainOnDevice(body, key, controller.signal)
-        : await fetch('/api/explain', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-          body: JSON.stringify(body),
-          signal: controller.signal,
-          cache: 'no-store',
-          redirect: 'error',
-        })
+      const res = await aiRequest(body, key, controller.signal)
       const result = await res.json()
       if (controller.signal.aborted) return
       if (!res.ok || typeof result.answer !== 'string' || !result.answer.trim()) {
@@ -137,6 +129,14 @@ export function useNotebook(initial: LibraryEntry, available: boolean, message: 
     }
   }
 
+  function saveSkim(note: Note) {
+    const existing = notes.find(item => sameMark(item, note))
+    if (!existing) setNotes(old => [...old, note])
+    else if (!existing.answer) update(existing.id, item => ({ ...item, answer: note.answer, source: note.source }))
+    setActive(existing?.id ?? note.id)
+    message(existing?.answer ? 'Already saved. Your original explanation was kept.' : 'Saved to Highlights.')
+  }
+
   function highlight(selection: Passage, color: MarkColor, config: Settings) {
     const existing = notes.find(item => sameMark(item, selection))
     const note: Note = existing ?? { ...selection, id: randomId(), color, followUps: [] }
@@ -149,5 +149,6 @@ export function useNotebook(initial: LibraryEntry, available: boolean, message: 
     data, notes, bookmarks, reading, setReading, selected, status, state: active ? states[active] : undefined,
     setActive, highlight, remove, restore: (note: Note) => setNotes(old => [...old, note]),
     update, explain, cancel, cancelAll, toggleBookmark, renameBookmark, importBackup,
+    saveSkim,
   }
 }

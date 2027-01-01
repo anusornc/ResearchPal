@@ -136,3 +136,85 @@ test.describe('small touch screens', () => {
     await expect(page.getByLabel('Page number')).toHaveValue('2')
   })
 })
+
+test('switching between selected files in a session reopens the right PDF directly even without browser file handles', async ({ page }) => {
+  await useFileInput(page)
+  const first = await localPaper()
+  const second = { ...first, name: 'Second study.pdf', buffer: Buffer.concat([first.buffer, Buffer.from('\n% second')]) }
+  await page.goto('/')
+  await visit(page, first)
+  await button(page, 'Next page').click()
+  await button(page, 'Bookmark page 2').click()
+  await visit(page, second)
+  let prompts = 0
+  page.on('filechooser', chooser => { prompts++; void chooser.setFiles([]) })
+  await button(page, 'Library').click()
+  await slot(page, first.name).getByText(first.name, { exact: true }).click()
+  await expect(page.getByTitle(first.name, { exact: true })).toBeVisible({ timeout: 2500 })
+  await expect(page.getByLabel('Page number')).toHaveValue('2')
+  await expect(button(page, 'Remove bookmark from page 2')).toBeVisible()
+  await button(page, 'Library').click()
+  await slot(page, second.name).getByRole('button', { name: 'Resume', exact: true }).click()
+  await expect(page.getByTitle(second.name, { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Page number')).toHaveValue('1')
+  expect(prompts).toBe(0)
+  expect(await page.evaluate(async () => {
+    const request = indexedDB.open('researchpal')
+    const db = await new Promise<IDBDatabase>(resolve => { request.onsuccess = () => resolve(request.result) })
+    const count = db.transaction('files').objectStore('files').count()
+    const size = await new Promise<number>(resolve => { count.onsuccess = () => resolve(count.result) })
+    db.close()
+    return size
+  })).toBe(0)
+})
+
+test('Mac users can reconnect older notes in one selection, matching content rather than filenames', async ({ page }, info) => {
+  await useFileInput(page)
+  const first = await localPaper()
+  const second = { ...first, name: 'Second study.pdf', buffer: Buffer.concat([first.buffer, Buffer.from('\n% second')]) }
+  const other = { ...first, buffer: Buffer.concat([first.buffer, Buffer.from('\n% different')]) }
+  await page.goto('/')
+  await visit(page, first)
+  await button(page, 'Next page').click()
+  await visit(page, second)
+  await returnToReader(page)
+  const links = await page.evaluateHandle(() => {
+    const calls: string[] = []
+    Object.defineProperty(window, 'webkit', { value: { messageHandlers: {
+      researchPalFiles: {
+        postMessage: async (request: { action: string, name: string, index: string }) => {
+          if (request.action !== 'remember') return true
+          calls.push(request.name + ' at ' + request.index)
+          return crypto.randomUUID()
+        },
+      },
+    } } })
+    return calls
+  })
+  await button(page, 'Library').click()
+  await expect(button(page, 'Link PDFs')).toBeVisible({ timeout: 1700 })
+  await page.screenshot({ path: info.outputPath('mac-link-originals.png') })
+  const [choice] = await Promise.all([page.waitForEvent('filechooser'), button(page, 'Link PDFs').click()])
+  expect(choice.isMultiple()).toBe(true)
+  await choice.setFiles([other, { ...first, name: 'New name.pdf' }, second])
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Linked 2 PDFs')
+  await expect(dialog).toContainText('1 skipped')
+  expect(await links.jsonValue()).toEqual(['New name.pdf at 1', 'Second study.pdf at 2'])
+  await expect(dialog.getByRole('article')).toHaveCount(2)
+  await expect(slot(page, first.name)).toContainText('Page 2 of 2')
+  for (const item of [first, second]) {
+    await expect(slot(page, item.name)).toContainText('Linked PDF')
+    await expect(slot(page, item.name).getByRole('button', { name: 'Resume', exact: true })).toBeVisible()
+  }
+  await button(page, 'Close library').click()
+  await expect(page.getByRole('main')).toContainText(second.name)
+  await expect(button(page, 'Resume')).toBeVisible({ timeout: 1500 })
+  await expect(button(page, 'Choose PDF')).toHaveCount(0)
+  await button(page, 'Library').click()
+  await button(page, 'Forget file link for ' + second.name).click()
+  await expect(slot(page, second.name)).toContainText('Notes only')
+  await button(page, 'Close library').click()
+  await expect(button(page, 'Choose PDF')).toBeVisible()
+  await expect(button(page, 'Resume')).toHaveCount(0)
+})

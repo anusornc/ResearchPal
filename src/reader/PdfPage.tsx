@@ -5,10 +5,17 @@ import type { Match } from './FindBar.tsx'
 import type { Paper } from './pdf.ts'
 import { AreaPicker } from '../ocr/AreaPicker.tsx'
 import type { OcrLine } from '../ocr/model.ts'
+import { categoryColors, type SkimHighlight } from './aiGuide.ts'
+import { skimRects } from './guidePage.ts'
 
 export const rectStyle = (rect: Rect) => ({
   left: rect.x * 100 + '%', top: rect.y * 100 + '%', width: rect.w * 100 + '%', height: rect.h * 100 + '%',
 })
+
+function horizontalOffset(box: DOMRect, view: DOMRect) {
+  return box.left < view.left || box.left >= view.right || (box.right > view.right && box.width < view.width)
+    ? box.left - view.left - 18 : 0
+}
 
 interface PageProps {
   paper: Paper
@@ -16,6 +23,9 @@ interface PageProps {
   width: number
   nearby: boolean
   notes: Note[]
+  skim?: SkimHighlight[]
+  skimActive?: string
+  opacity?: number
   active?: string
   match: Match | null
   matchStyle: 'search-hit' | 'line-focus' | 'speech-focus'
@@ -45,10 +55,12 @@ function appendRecognized(layer: HTMLElement, lines: OcrLine[], width: number, h
   return spans
 }
 
-export function PdfPage({ paper, number, width, nearby, notes, active, match, matchStyle, recognized, markScan, pick }: PageProps) {
+export function PdfPage({ paper, number, width, nearby, notes, active, match, matchStyle, recognized, markScan, pick,
+  skim, skimActive, opacity }: PageProps) {
   const surface = useRef<HTMLDivElement>(null)
   const textSpans = useRef<HTMLElement[]>([])
   const [matches, setMatches] = useState<Rect[]>([])
+  const [overlays, setOverlays] = useState<{ item: SkimHighlight, rects: Rect[] }[]>([])
   const scrolled = useRef<{ match: Match, width: number } | null>(null)
   const [ratio, setRatio] = useState(paper.size.height / paper.size.width)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -100,6 +112,30 @@ export function PdfPage({ paper, number, width, nearby, notes, active, match, ma
   }, [paper, number, width, nearby, recognized, markScan])
 
   useEffect(() => {
+    if (!skim || !nearby || status !== 'ready') {
+      setOverlays(old => old.length ? [] : old)
+      return
+    }
+    const bounds = surface.current!.getBoundingClientRect()
+    setOverlays(skim.map(item => ({ item, rects: skimRects(item, textSpans.current, bounds) })))
+  }, [skim, status, width, nearby])
+
+  // Page navigation positions the source vertically. At high zoom the
+  // relevant column can still be outside the horizontal viewport.
+  const selectedSource = overlays.find(overlay => overlay.item.id === skimActive)?.item
+  useEffect(() => {
+    if (!selectedSource || status !== 'ready') return
+    const area = surface.current?.closest<HTMLElement>('.reader-scroll')
+    const mark = surface.current?.parentElement?.querySelector('.skim-mark.current')
+    if (!area || !mark || area.scrollWidth <= area.clientWidth) return
+    const box = mark.getBoundingClientRect()
+    const view = area.getBoundingClientRect()
+    if (box.bottom <= view.top || box.top >= view.bottom) return
+    const left = horizontalOffset(box, view)
+    if (left) area.scrollBy({ left })
+  }, [selectedSource, status, width])
+
+  useEffect(() => {
     setMatches([])
     if (!match) { scrolled.current = null; return }
     if (status !== 'ready' || !nearby) return
@@ -129,8 +165,7 @@ export function PdfPage({ paper, number, width, nearby, notes, active, match, ma
       // Reading down a paragraph should leave the page still until the next
       // line is close to the edge. Recheck the position after zoom or reflow.
       const view = area.getBoundingClientRect()
-      const left = box.left < view.left || box.left >= view.right ||
-        (box.right > view.right && box.width < view.width) ? box.left - view.left - 18 : 0
+      const left = horizontalOffset(box, view)
       const top = box.top < view.top + 15 || box.bottom > view.bottom - 24 ?
         box.top - view.top - (view.height - box.height) / 2 : 0
       if (left || top) area.scrollBy({ left, top })
@@ -141,6 +176,10 @@ export function PdfPage({ paper, number, width, nearby, notes, active, match, ma
   return (
     <article className="sheet" data-page={number} aria-label={'Page ' + number} style={{ width, height: width * ratio }}>
       <div className="surface" ref={surface} />
+      {nearby && skim && overlays.map(({ item, rects }) => rects.map((rect, i) => (
+        <span key={item.id + '-' + i} data-skim={item.id} data-category={item.category} data-color={categoryColors[item.category]}
+          className={'skim-mark' + (item.id === skimActive ? ' current' : '')} style={{ ...rectStyle(rect), opacity }} />
+      )))}
       {match && matches.map((rect, i) => <span className={matchStyle} key={i} style={rectStyle(rect)} />)}
       {nearby && notes.map(note => note.rects.map((rect, i) => (
         <span key={note.id + '-' + i} data-highlight={note.id} data-color={note.color}

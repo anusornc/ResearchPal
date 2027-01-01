@@ -101,6 +101,7 @@ for (const [id, model] of [
   ['openai', 'gpt-5.4-mini'], ['gemini', 'gemini-3.1-flash-lite'],
   ['anthropic', 'claude-haiku-5-5'], ['openrouter', 'openai/gpt-5-mini'],
   ['thaillm', 'pathumma-thaillm-qwen3-8b-think-3.0.0'],
+  ['agnes', 'agnes-3.0-flash'],
 ] as const) {
   test('browser through local API to simulated ' + id + ' endpoint', async ({ page }) => {
     await page.goto('/')

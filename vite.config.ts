@@ -32,7 +32,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/ocr/model.ts', 'server/api.ts', 'server/providers.ts', 'src/shared/*.ts',
-        'src/reader/{annotations,annotatedPdf,storage,library,notebook,guides,readingLines,speech}.ts'],
+        'src/reader/{annotations,annotatedPdf,storage,library,notebook,guides,readingLines,speech,aiGuide}.ts'],
       thresholds: { statements: 80, lines: 80, functions: 80, branches: 80 },
       reporter: ['text', 'html'],
     },

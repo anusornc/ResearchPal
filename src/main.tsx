@@ -9,6 +9,7 @@ import './components/notebook.css'
 import './components/library.css'
 import './responsive.css'
 import './components/guides.css'
+import './components/aiGuide.css'
 import './ocr/ocr.css'
 import './reader/speech.css'
 
