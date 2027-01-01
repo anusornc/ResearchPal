@@ -35,12 +35,14 @@ Use a Mac with full Xcode, Swift 6 and the iOS SDK. Choose an iPad simulator or 
 
 ```sh
 npm ci
-npm run ios:open
+npm run ios:build
 ```
 
-Select the **App** scheme in Xcode, choose the iPad destination and press **Run**. For a physical iPad, select your development team under **Signing & Capabilities** and use a bundle identifier registered to your team. The project uses Swift Package Manager.
+This builds `output/ResearchPal-iPad-Simulator.zip` for local simulator testing. Unzip the archive and drag `App.app` onto a running iPad simulator. The build uses Swift Package Manager and requires no signing team.
 
-Both build commands run `npm run tablet:sync`. Repeat the sync after changing the TypeScript reader or plugins before building directly in either IDE. On macOS, `npm run tablet:webkit` validates the generated Swift package manifest and checks the synced reader, sample PDF and Thai OCR in an isolated Mac WebKit window using the iPad URL scheme. Test the native file picker, share sheet, pen and speech on the intended device.
+To run from Xcode, use `npm run ios:open`. Select the **App** scheme, choose the iPad destination and press **Run**. For a physical iPad, select your development team under **Signing & Capabilities** and use a bundle identifier registered to your team.
+
+The Android and iPad build commands run `npm run tablet:sync`. Repeat the sync after changing the TypeScript reader or plugins before building directly in either IDE. On macOS, `npm run tablet:webkit` validates the generated Swift package manifest and checks the synced reader, sample PDF, Thai OCR and search in an isolated Mac WebKit window using the iPad URL scheme. Test the native file picker, share sheet, pen and speech on the intended device.
 
 ## Run on macOS
 
@@ -66,7 +68,7 @@ npm run macos:open
 
 The build downloads the official Node.js 24.24.0 archive for the build architecture to `tmp/`, verifies its SHA-256 checksum and bundles the executable and license. For an offline build after installing dependencies, keep the cached archive or set `RESEARCHPAL_NODE_ROOT` to a standalone Node distribution containing `bin/node` and `LICENSE`. A Homebrew binary linked against external libraries cannot serve as the bundled runtime.
 
-Run `npm run macos:smoke` in a GUI session to build and test a temporary copy on port 49182 with nonpersistent WebKit storage. It exercises consent, the sample text layer, muted native speech and word tracking, AI Guide setup and skimming with a simulated provider, the Library menu command, Finder’s document handler, bilingual OCR and a byte-for-byte PDF export. It also checks that a renamed paper reopens after a reload, that forgetting a link preserves the original, and that reconnecting entries skips unrelated files and rejects changed revisions. It supplies the test destination directly and leaves the standard Save panel for manual testing. It then builds the normal app without test code. Run `npm run check` for the full TypeScript and browser suite.
+Run `npm run macos:smoke` in a GUI session to build and test a temporary copy on port 49182 with nonpersistent WebKit storage. It exercises consent, the sample text layer, muted native speech and word tracking, AI Guide setup and skimming with a simulated provider, the Library and Find in PDF menu commands, Finder’s document handler, bilingual OCR and a byte-for-byte PDF export. It also checks that a renamed paper reopens after a reload, that forgetting a link preserves the original, and that reconnecting entries skips unrelated files and rejects changed revisions. It supplies the test destination directly and leaves the standard Save panel for manual testing. It then builds the normal app without test code. Run `npm run check` for the full TypeScript and browser suite.
 
 The build is ad-hoc signed for local use. Public distribution requires separate Developer ID signing and notarization. The native sources are in `macos/` and the build script is `scripts/macos.ts`.
 
@@ -100,7 +102,13 @@ ResearchPal remembers the terms version, license version, language and time of a
 
 Already highlighted something without a key? Select that highlight, choose **Set up AI** and then **Save & explain**. Previously saved passages stay local until you explicitly request an explanation for them.
 
-On narrow screens, use the top-right panel icon to open the assistant. Tap the marker to see color choices and **Select only**. On desktop, use **Ctrl+F** or **Command+F** to find text in the whole paper. Press **Escape** to close search or leave focus mode.
+On narrow screens, use the top-right panel icon to open the assistant. Tap the marker to see color choices and **Select only**. Press **Escape** to leave focus mode.
+
+### Find text in the open PDF
+
+Choose **Find** (the magnifying glass in the reader toolbar), or press **⌘F** on Mac or **Ctrl+F** on a keyboard. Type a word or phrase to see matching passages and page numbers. Tap a result to jump to it. The current match is orange and the other matches are yellow. Choose **Results** to reopen the list. **Enter** moves forward and **Shift+Enter** moves back.
+
+Search runs on this device without AI. It includes text you have already recognized with OCR. For an image-only scan, use **Recognize text** first. The list shows up to 1,000 matches. Close search with **×** or **Escape** to remove the temporary marks. Searching does not create highlights or notes.
 
 ## Skim a paper with AI Guide
 

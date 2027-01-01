@@ -26,6 +26,7 @@
     "tablet:build": "npm run typecheck && vite build --mode tablet --config vite.tablet.ts",
     "tablet:sync": "npm run tablet:build && cap sync",
     "android:build": "npm run tablet:sync && node --experimental-strip-types scripts/android.ts",
+    "ios:build": "npm run tablet:sync && node --experimental-strip-types scripts/ios.ts",
     "ios:open": "npm run tablet:sync && cap open ios",
     "tablet:webkit": "npm run tablet:sync && swift package --package-path ios/App/CapApp-SPM dump-package > /dev/null && swift -swift-version 6 scripts/TabletWebKit.swift"
   },

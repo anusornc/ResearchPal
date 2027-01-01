@@ -1,17 +1,20 @@
-@media (max-width: 1170px) {
-  :root { --side: 342px; }
+@media (max-width: 1440px) {
+  .reader-tools > .divider { margin: 0 8px; }
 }
 @media (max-width: 1230px) {
   .reader-tools { padding: 0 13px; }
-  .reader-tools > .divider { margin: 0 10px; }
+  .reader-tools > .divider { margin: 0 6px; }
   .tabs { gap: 19px; }
   .tools-group { gap: 1px; }
   .palette { gap: 3px; }
   .tool-palette { margin-left: 6px; }
 }
-@media (min-width: 861px) and (max-width: 1100px), (max-width: 780px) {
+@media (max-width: 1170px) {
+  :root { --side: 342px; }
+}
+@media (min-width: 861px) and (max-width: 1170px), (max-width: 830px) {
   .reader-tools { padding: 0 10px; }
-  .reader-tools > .divider { margin: 0 7px; }
+  .reader-tools > .divider { margin: 0 5px; }
   .reader-tools .nav-tools { gap: 0; }
   .reader-tools .icon-button { width: 29px; }
   .zoom-tools .fit { display: none; }
@@ -61,7 +64,6 @@
   .settings-dialog footer { padding: 13px 17px; gap: 7px; }
   .settings-dialog footer button { font-size: 12px; padding: 0 10px; }
   .dialog-heading { padding: 15px 18px 0; }
-  .find-bar { right: 12px; }
 }
 @media (max-width: 490px) {
   .topbar { gap: 7px; }
@@ -78,9 +80,10 @@
   .brand img { width: 26px; }
   .header-actions .open-file { font-size: 0; gap: 0; }
 }
-@media (max-width: 415px) {
+@media (max-width: 445px) {
   .reader-tools > .divider { display: none; }
-  .reader-tools .tools-group { gap: 0; }
+  .reader-tools .tools-group { gap: 0; flex-shrink: 1; min-width: 0; }
+  .reader-tools .icon-button { flex-shrink: 1; min-width: 24px; }
   .reader-tools { padding: 0 5px; }
 }
 @media (max-width: 360px) {

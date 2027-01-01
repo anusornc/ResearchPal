@@ -30,6 +30,10 @@
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body { overflow: hidden; }
+#root {
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
 button, input, select, textarea { color: inherit; font: inherit; }
 button, select { cursor: pointer; }
 button { border: 0; background: transparent; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
@@ -43,7 +47,7 @@ svg { flex-shrink: 0; vertical-align: middle; }
 .lucide { stroke-width: 1.8; }
 h1,h2,h3,p,blockquote { margin: 0; }
 h2 { font-size: 16px; line-height: 1.4; font-weight: 650; letter-spacing: -.025em; }
-.app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.app { display: flex; flex-direction: column; height: 100%; }
 .workspace { display: flex; flex: 1; min-height: 0; position: relative; }
 .icon-button {
   display: inline-grid;

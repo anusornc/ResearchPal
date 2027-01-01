@@ -76,6 +76,23 @@ extension ReaderApp {
                 try await reader.evaluateJavaScript("document.querySelector('.library-dialog .dialog-heading button').click()")
                 try await waitFor("document.querySelector('.library-dialog') == null")
                 print("Native Library command opened the reader library")
+                let editMenu = NSApp.mainMenu?.item(withTitle: "Edit")?.submenu
+                guard let find = editMenu?.item(withTitle: "Find in PDF…"), validateMenuItem(find) else {
+                    throw CocoaError(.validationMissingMandatoryProperty)
+                }
+                readerCommand(find)
+                try await waitFor("!!document.activeElement?.matches('.find-field input')")
+                try await reader.evaluateJavaScript("""
+                    const field = document.querySelector('.find-field input')
+                    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, 'effect size')
+                    field.dispatchEvent(new Event('input', {bubbles: true}))
+                    """)
+                try await waitFor("document.querySelector('.find-page')?.textContent === 'Page 4'")
+                try await reader.evaluateJavaScript("document.querySelector('.find-results button').click()")
+                try await waitFor("!!document.querySelector('.sheet[data-page=\"4\"] .search-hit') && !document.querySelector('.find-results')")
+                try await reader.evaluateJavaScript("document.querySelector('[aria-label=\"Close search\"]').click()")
+                try await waitFor("!document.querySelector('.find-bar, .search-hit, .search-other')")
+                print("Native Find command located a passage on page 4 and cleared its temporary marks")
                 let temporary = Bundle.main.bundleURL.deletingLastPathComponent()
                 let pdf = temporary.appendingPathComponent("scanned-reading.pdf")
                 let renamed = temporary.appendingPathComponent("Renamed paper.pdf")

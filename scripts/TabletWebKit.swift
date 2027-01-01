@@ -77,6 +77,18 @@ Task { @MainActor in
     try await check("!!document.querySelector('.ocr-dialog .primary')")
     try await view.evaluateJavaScript("document.querySelector('.ocr-dialog .primary').click()")
     try await check("document.querySelector('.textLayer')?.textContent.includes('บทคัดย่อ')")
+    try await view.evaluateJavaScript("document.querySelector('.find-tool').click()")
+    try await check("document.activeElement === document.querySelector('.find-field input')")
+    try await view.evaluateJavaScript("""
+      const field = document.querySelector('.find-field input')
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, 'บทคัดย่อ')
+      field.dispatchEvent(new Event('input', {bubbles: true}))
+      """)
+    try await check("document.querySelector('.find-results mark')?.textContent === 'บทคัดย่อ'")
+    try await view.evaluateJavaScript("document.querySelector('.find-results button').click()")
+    try await check("!document.querySelector('.find-results') && !!document.querySelector('.sheet[data-page=\"1\"] .search-hit')")
+    try await view.evaluateJavaScript("document.querySelector('[aria-label=\"Close search\"]').click()")
+    try await check("!document.querySelector('.find-bar, .search-hit, .search-other') && !window.errs.length")
     exit(0)
   } catch {
     print(error)

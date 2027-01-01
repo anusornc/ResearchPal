@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PDFPageProxy, RenderTask, TextLayer as TextLayerType } from 'pdfjs-dist'
 import { normalizeRects, type Note, type Rect } from './annotations.ts'
-import type { Match } from './FindBar.tsx'
+import type { Match } from './search.ts'
 import type { Paper } from './pdf.ts'
 import { AreaPicker } from '../ocr/AreaPicker.tsx'
 import type { OcrLine } from '../ocr/model.ts'
@@ -17,6 +17,20 @@ function horizontalOffset(box: DOMRect, view: DOMRect) {
     ? box.left - view.left - 18 : 0
 }
 
+function matchRects(match: Match, spans: HTMLElement[], page: DOMRect) {
+  const boxes: DOMRect[] = []
+  for (let i = match.first; i <= match.last; i++) {
+    const node = spans[i]?.firstChild
+    if (!node) continue
+    const length = node.textContent?.length ?? 0
+    const range = document.createRange()
+    range.setStart(node, i === match.first ? Math.min(match.start, length) : 0)
+    range.setEnd(node, i === match.last ? Math.min(match.end, length) : length)
+    boxes.push(...range.getClientRects())
+  }
+  return normalizeRects(boxes, page)
+}
+
 interface PageProps {
   paper: Paper
   number: number
@@ -28,6 +42,7 @@ interface PageProps {
   opacity?: number
   active?: string
   match: Match | null
+  hits?: Match[]
   matchStyle: 'search-hit' | 'line-focus' | 'speech-focus'
   recognized?: OcrLine[]
   pick?: (region: Rect) => void
@@ -55,11 +70,12 @@ function appendRecognized(layer: HTMLElement, lines: OcrLine[], width: number, h
   return spans
 }
 
-export function PdfPage({ paper, number, width, nearby, notes, active, match, matchStyle, recognized, markScan, pick,
+export function PdfPage({ paper, number, width, nearby, notes, active, match, hits, matchStyle, recognized, markScan, pick,
   skim, skimActive, opacity }: PageProps) {
   const surface = useRef<HTMLDivElement>(null)
   const textSpans = useRef<HTMLElement[]>([])
   const [matches, setMatches] = useState<Rect[]>([])
+  const [searchRects, setSearchRects] = useState<Rect[][]>([])
   const [overlays, setOverlays] = useState<{ item: SkimHighlight, rects: Rect[] }[]>([])
   const scrolled = useRef<{ match: Match, width: number } | null>(null)
   const [ratio, setRatio] = useState(paper.size.height / paper.size.width)
@@ -135,37 +151,45 @@ export function PdfPage({ paper, number, width, nearby, notes, active, match, ma
     if (left) area.scrollBy({ left })
   }, [selectedSource, status, width])
 
+  // Measure the visible text layer once per search or reflow, not on each
+  // press of Next. Offscreen pages have no DOM ranges to keep in memory.
+  useEffect(() => {
+    if (!hits || !nearby || status !== 'ready') {
+      setSearchRects(old => old.length ? [] : old)
+      return
+    }
+    const bounds = surface.current!.getBoundingClientRect()
+    setSearchRects(hits.map(hit => matchRects(hit, textSpans.current, bounds)))
+  }, [hits, nearby, status, width])
+
   useEffect(() => {
     setMatches([])
     if (!match) { scrolled.current = null; return }
     if (status !== 'ready' || !nearby) return
     const start = textSpans.current[match.first]?.firstChild
-    const end = textSpans.current[match.last]?.firstChild
-    if (!start || !end) return
-    const boxes: DOMRect[] = []
-    for (const span of textSpans.current.slice(match.first, match.last + 1)) {
-      const node = span.firstChild
-      if (!node) continue
-      const range = document.createRange()
-      range.selectNodeContents(node)
-      if (node === start) range.setStart(node, Math.min(match.start, node.textContent?.length ?? 0))
-      if (node === end) range.setEnd(node, Math.min(match.end, node.textContent?.length ?? 0))
-      boxes.push(...range.getClientRects())
+    if (!start) return
+    if (matchStyle !== 'search-hit') {
+      setMatches(matchRects(match, textSpans.current, surface.current!.getBoundingClientRect()))
     }
-    setMatches(normalizeRects(boxes, surface.current!.getBoundingClientRect()))
     if (scrolled.current?.match === match && scrolled.current.width === width) return
     const frame = requestAnimationFrame(() => {
       scrolled.current = { match, width }
       const area = surface.current?.closest<HTMLElement>('.reader-scroll')
-      const box = start.parentElement?.getBoundingClientRect()
-      if (matchStyle === 'search-hit' || !area || !box) {
-        start.parentElement?.scrollIntoView({ block: 'center', inline: 'nearest' })
+      const hit = matchStyle === 'search-hit' ? surface.current?.parentElement?.querySelector('.search-hit') : null
+      const box = (hit ?? start.parentElement)?.getBoundingClientRect()
+      if (!area || !box) return
+      const view = area.getBoundingClientRect()
+      const left = horizontalOffset(box, view)
+      if (matchStyle === 'search-hit') {
+        // Keep Find visible while the on-screen keyboard reduces the viewport.
+        const viewport = window.visualViewport
+        const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight
+        const visible = Math.max(0, Math.min(view.bottom, bottom) - view.top)
+        area.scrollBy({ left, top: box.top - view.top - (visible - box.height) / 2 })
         return
       }
       // Reading down a paragraph should leave the page still until the next
       // line is close to the edge. Recheck the position after zoom or reflow.
-      const view = area.getBoundingClientRect()
-      const left = horizontalOffset(box, view)
       const top = box.top < view.top + 15 || box.bottom > view.bottom - 24 ?
         box.top - view.top - (view.height - box.height) / 2 : 0
       if (left || top) area.scrollBy({ left, top })
@@ -180,7 +204,10 @@ export function PdfPage({ paper, number, width, nearby, notes, active, match, ma
         <span key={item.id + '-' + i} data-skim={item.id} data-category={item.category} data-color={categoryColors[item.category]}
           className={'skim-mark' + (item.id === skimActive ? ' current' : '')} style={{ ...rectStyle(rect), opacity }} />
       )))}
-      {match && matches.map((rect, i) => <span className={matchStyle} key={i} style={rectStyle(rect)} />)}
+      {nearby && hits && searchRects.map((rects, i) => rects.map((rect, j) =>
+        <span className={hits[i] === match ? 'search-hit' : 'search-other'} key={i + '-' + j}
+          aria-hidden="true" style={rectStyle(rect)} />))}
+      {match && matchStyle !== 'search-hit' && matches.map((rect, i) => <span className={matchStyle} key={i} style={rectStyle(rect)} />)}
       {nearby && notes.map(note => note.rects.map((rect, i) => (
         <span key={note.id + '-' + i} data-highlight={note.id} data-color={note.color}
           className={'mark' + (note.id === active ? ' current' : '')} style={rectStyle(rect)} />

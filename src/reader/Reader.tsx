@@ -14,7 +14,7 @@ import type { SkimControls } from './useSkimming.ts'
 import { randomId } from './identifiers.ts'
 import { PdfPage } from './PdfPage.tsx'
 import { Thumbnails } from './Thumbnails.tsx'
-import { FindBar, type Match } from './FindBar.tsx'
+import { FindBar, type SearchSelection } from './FindBar.tsx'
 import { LineTools, useLineGuide } from './LineGuide.tsx'
 import { guideFor, type LineCursor, type Progress } from './guides.ts'
 import { penSelection, usePinch } from './gestures.ts'
@@ -52,7 +52,7 @@ interface ReaderProps {
   onOpen: (note: Note) => void
   onMessage: (s: string) => void
   panelOpen: boolean
-  showPanel: () => void
+  setPanel: (open: boolean) => void
   focus: boolean
   toggleFocus: () => void
 }
@@ -61,8 +61,9 @@ const zoomSteps = [.25, .33, .5, .67, .75, .9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 
 const breakpoint = '(max-width: 860px)'
 
 export function Reader({ ref, paper, ocr, notes, skim, bookmarks, toggleBookmark, active, onSelect, onOpen, onMessage,
-  panelOpen, showPanel, focus, toggleFocus, guide, showGuide, moveLine, pauseGuide }: ReaderProps) {
+  panelOpen, setPanel, focus, toggleFocus, guide, showGuide, moveLine, pauseGuide }: ReaderProps) {
   const cursor = guide?.id === 'lines' && !guide.finished ? guide.line : undefined
+  const reader = useRef<HTMLElement>(null)
   const area = useRef<HTMLDivElement>(null)
   const [available, setAvailable] = useState(0)
   const [resume, setResume] = useState(() => readPosition(paper.hash, paper.pdf.numPages))
@@ -77,7 +78,8 @@ export function Reader({ ref, paper, ocr, notes, skim, bookmarks, toggleBookmark
   const [find, setFind] = useState(false)
   const [player, setPlayer] = useState<{ answer?: number, note?: Note }>()
   const [spoken, setSpoken] = useState<SpokenLine>()
-  const [match, setMatch] = useState<Match | null>(null)
+  const [search, setSearch] = useState<SearchSelection | null>(null)
+  const match = search?.active
   const [nearby, setNearby] = useState(() => new Set([resume.page]))
   const [marker, setMarker] = useState(true)
   const [selection, setSelection] = useState<Passage>()
@@ -107,7 +109,7 @@ export function Reader({ ref, paper, ocr, notes, skim, bookmarks, toggleBookmark
   useEffect(() => {
     if (!cursor) return
     setFind(false)
-    setMatch(null)
+    setSearch(null)
     const sheet = area.current?.querySelector<HTMLElement>('[data-page="' + cursor.page + '"]')
     const view = area.current?.getBoundingClientRect()
     if (!sheet || !view) return
@@ -152,8 +154,17 @@ export function Reader({ ref, paper, ocr, notes, skim, bookmarks, toggleBookmark
     if (cursor) lines.startPage(number, fraction)
   }
   function openFind() {
+    if (matchMedia(breakpoint).matches) setPanel(false)
+    setMobilePalette(false)
     setFind(true)
-    area.current?.parentElement?.querySelector<HTMLInputElement>('.find-bar input')?.focus()
+    const input = reader.current?.querySelector<HTMLInputElement>('.find-bar input')
+    input?.focus()
+    input?.select()
+  }
+  function closeFind() {
+    setFind(false)
+    setSearch(null)
+    reader.current?.querySelector<HTMLButtonElement>('.find-tool')?.focus({ preventScroll: true })
   }
   function highlightLine() {
     const line = lines.line
@@ -165,7 +176,7 @@ export function Reader({ ref, paper, ocr, notes, skim, bookmarks, toggleBookmark
     const rects = normalizeRects(boxes, sheet.getBoundingClientRect())
     if (!rects.length) {
       setFind(false)
-      setMatch(null)
+      setSearch(null)
       scrollToPage(line.page, line.fraction)
       onMessage('Wait for the line marker, then highlight the line.')
       return
@@ -288,9 +299,9 @@ export function Reader({ ref, paper, ocr, notes, skim, bookmarks, toggleBookmark
           else lines.step(direction)
         }
       }
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.isComposing) {
         if (ocr.picking) ocr.cancelPick()
-        else if (find) { setFind(false); setMatch(null) }
+        else if (find) closeFind()
         else if (pages) setPages(false)
         else if (focus) toggleFocus()
         setMobilePalette(false)
@@ -367,11 +378,14 @@ export function Reader({ ref, paper, ocr, notes, skim, bookmarks, toggleBookmark
   const smaller = zoomSteps.findLast(step => step < scale - .01)
   const bigger = zoomSteps.find(step => step > scale + .01)
 
-  return <section className="reader" aria-label="PDF reader">
+  return <section ref={reader} className="reader" aria-label="PDF reader">
     <div className="reader-tools" role="toolbar" aria-label="Reader controls">
       <div className="tools-group nav-tools">
         <IconButton label="Page thumbnails" aria-pressed={pages} onClick={() => setPages(!pages)}><PanelLeft /></IconButton>
-        <IconButton label="Find in PDF" aria-pressed={find} onClick={() => { setFind(!find); setMatch(null) }}><Search /></IconButton>
+        <IconButton label="Find in PDF" className="find-tool" title="Find in PDF (⌘F / Ctrl+F)"
+          aria-keyshortcuts="Meta+F Control+F" aria-pressed={find} onClick={find ? closeFind : openFind}>
+          <Search/><span>Find</span>
+        </IconButton>
       </div>
       <span className="divider nav-divide"/>
       <div className="tools-group pagination">
@@ -413,7 +427,7 @@ export function Reader({ ref, paper, ocr, notes, skim, bookmarks, toggleBookmark
           <Bookmark fill={booked.has(current) ? 'currentColor' : 'none'}/>
         </IconButton>
         <IconButton className="focus" label={focus ? 'Exit focus mode' : 'Focus mode'} onClick={toggleFocus}>{focus ? <Minimize /> : <Maximize />}</IconButton>
-        {!panelOpen && !focus && <IconButton label="Open assistant" onClick={showPanel}><PanelRightOpen/></IconButton>}
+        {!panelOpen && !focus && <IconButton label="Open assistant" onClick={() => setPanel(true)}><PanelRightOpen/></IconButton>}
       </div>
     </div>
     {player && <ReadAloud key={player.answer ?? 0} playAnswer={!!player.answer} page={current} paper={paper} ocr={ocr.pages} mark={setSpoken}
@@ -425,9 +439,9 @@ export function Reader({ ref, paper, ocr, notes, skim, bookmarks, toggleBookmark
       <span>{guide.finished ? guideFor(guide.id).title : guideFor(guide.id).steps[guide.step]!.title}</span>
       <ChevronRight size={15}/>
     </button>}
+    {find && <FindBar paper={paper} ocr={ocr.pages} onChange={setSearch} close={closeFind} />}
     <div className="viewer">
       {pages && <Thumbnails paper={paper} current={current} bookmarks={booked} jump={jump} close={() => setPages(false)} />}
-      {find && <FindBar paper={paper} ocr={ocr.pages} onMatch={setMatch} close={() => { setFind(false); setMatch(null) }} />}
       <div ref={area} className={'reader-scroll' + (marker ? ' marking' : '')} data-skimming={skim?.visible || undefined} onScroll={trackPage}
         onPointerDown={e => {
           setMobilePalette(false)
@@ -458,6 +472,7 @@ export function Reader({ ref, paper, ocr, notes, skim, bookmarks, toggleBookmark
               recognized={ocr.pages.get(i+1)} markScan={markScan}
               pick={ocr.picking?.page === i + 1 ? region => void ocr.start(i + 1, region, ocr.picking!.keep) : undefined}
               active={active} notes={grouped.get(i+1) ?? []} match={marked?.page === i+1 ? marked : null}
+              hits={search?.pages.get(i+1)}
               matchStyle={match ? 'search-hit' : lines.line ? 'line-focus' : 'speech-focus'} />
           )}
         </div>

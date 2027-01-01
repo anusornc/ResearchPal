@@ -172,7 +172,7 @@ function Workspace({ paper, entry, available, savedOcr, choose, removed, sample,
         guide={showingSkim ? undefined : plan} showGuide={() => { setTab('guide'); setPanel(true) }}
         moveLine={line => changeGuide({ line })} pauseGuide={() => selectGuide(null)}
         bookmarks={book.bookmarks} toggleBookmark={book.toggleBookmark}
-        showPanel={() => setPanel(true)} focus={focus} toggleFocus={() => setFocus(!focus)}
+        setPanel={setPanel} focus={focus} toggleFocus={() => setFocus(!focus)}
         onSelect={(selection, color) => {
           leaveSkimming()
           book.highlight(selection, color, settings)
@@ -202,10 +202,7 @@ function Workspace({ paper, entry, available, savedOcr, choose, removed, sample,
           }}
           showGuides={() => setShowGuides(true)} guide={plan && {
             plan, index, jump, change: changeGuide, pause: () => selectGuide(null),
-            search: () => {
-              reader.current?.find()
-              if (matchMedia('(max-width: 860px)').matches) setPanel(false)
-            },
+            search: () => reader.current?.find(),
           }}
           status={book.status} importBackup={importBackup} renameBookmark={book.renameBookmark}
           editMemo={memo => { if (selected) book.update(selected.id, item => ({ ...item, memo })) }}
